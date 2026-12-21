@@ -1,0 +1,365 @@
+{
+  "benchmark": "XIB-v2-Official",
+  "timestamp_utc": "2026-12-21T23:03:20Z",
+  "total_runtime_sec": 30.96,
+  "benchmarks": {
+    "1_chomsky_hard": {
+      "a5_lie_icosa_1t": {
+        "threads": 1,
+        "params": 1266,
+        "sha256": "f11b54516559710ee0fbabfb8c74b9dc48dd50d391b9ceee24b7679626c3d196",
+        "elapsed_ms": 2906.61,
+        "final_loss": 6e-05,
+        "id_l12_acc_pct": 100.0,
+        "ood_l64_acc_pct": 100.0,
+        "ood_l256_acc_pct": 100.0,
+        "max_fwd_isometry_err": 2.042810365310288e-14,
+        "max_bwd_isometry_err": 3.552713678800501e-15,
+        "freivalds_passed": 70,
+        "freivalds_failed": 0
+      },
+      "a5_lie_icosa_4t": {
+        "threads": 4,
+        "params": 1266,
+        "sha256": "f11b54516559710ee0fbabfb8c74b9dc48dd50d391b9ceee24b7679626c3d196",
+        "elapsed_ms": 915.36,
+        "final_loss": 6e-05,
+        "id_l12_acc_pct": 100.0,
+        "ood_l64_acc_pct": 100.0,
+        "ood_l256_acc_pct": 100.0,
+        "max_fwd_isometry_err": 2.042810365310288e-14,
+        "max_bwd_isometry_err": 3.552713678800501e-15,
+        "freivalds_passed": 70,
+        "freivalds_failed": 0
+      },
+      "a5_det_1t_eq_4t": true,
+      "a5_std_transformer": {
+        "params": 22332,
+        "elapsed_ms": 1655.79,
+        "final_loss": 2.8842,
+        "id_l12_acc_pct": 2.0,
+        "ood_l64_acc_pct": 1.17,
+        "ood_l256_acc_pct": 0.78
+      },
+      "a5_mcnemar_ood64": {
+        "a_wins": 0,
+        "b_wins": 253,
+        "n_discordant": 253,
+        "p_value": 1.3817869688151111e-76
+      },
+      "a5_brainlab_gate": "A>B",
+      "dyck2_honest": {
+        "task": "Dyck-2 (Chomsky Context-Free, (), [], depth<=10, L=32)",
+        "n_eval": 200,
+        "stack_oracle_acc_pct": 100.0,
+        "honest_finding": "Finite-state SO(3) SSMs and fixed-window Transformers lack an unbounded LIFO stack; Dyck-2 requires an explicit stack or augmented memory."
+      }
+    },
+    "2_ruler_photon_omega_256k": {
+      "scaling": [
+        {
+          "tokens": 16384,
+          "n_pages": 256,
+          "dense_top4_us": 330.6,
+          "aabb_top4_us": 44.2,
+          "dual_top4_us": 45.9,
+          "dual_speedup_vs_dense": 7.2,
+          "aabb_pruned_pct": 99.61,
+          "dual_pruned_pct": 99.61,
+          "top4_drift": 0,
+          "bound_violations": 0,
+          "softmax_aabb_pruned_pct": 0.78,
+          "softmax_dual_pruned_pct": 14.06,
+          "softmax_dual_max_err": 3.5762786865234375e-07,
+          "softmax_dual_speedup": 0.88,
+          "softmax_violations": 0
+        },
+        {
+          "tokens": 65536,
+          "n_pages": 1024,
+          "dense_top4_us": 1571.7,
+          "aabb_top4_us": 373.0,
+          "dual_top4_us": 226.6,
+          "dual_speedup_vs_dense": 6.93,
+          "aabb_pruned_pct": 99.9,
+          "dual_pruned_pct": 99.9,
+          "top4_drift": 0,
+          "bound_violations": 0,
+          "softmax_aabb_pruned_pct": 0.49,
+          "softmax_dual_pruned_pct": 15.53,
+          "softmax_dual_max_err": 2.86102294921875e-06,
+          "softmax_dual_speedup": 1.34,
+          "softmax_violations": 0
+        },
+        {
+          "tokens": 262144,
+          "n_pages": 4096,
+          "dense_top4_us": 6943.6,
+          "aabb_top4_us": 697.5,
+          "dual_top4_us": 837.4,
+          "dual_speedup_vs_dense": 8.29,
+          "aabb_pruned_pct": 99.97,
+          "dual_pruned_pct": 99.98,
+          "top4_drift": 0,
+          "bound_violations": 0,
+          "softmax_aabb_pruned_pct": 0.49,
+          "softmax_dual_pruned_pct": 16.75,
+          "softmax_dual_max_err": 1.7434358596801758e-05,
+          "softmax_dual_speedup": 1.93,
+          "softmax_violations": 0
+        }
+      ],
+      "diffuse_adversarial_64k": {
+        "tokens": 65536,
+        "exact_match": true,
+        "dual_pruned_pct": 0.0,
+        "bound_violations": 0,
+        "dense_us": 2404.8,
+        "dual_us": 2097.4
+      }
+    },
+    "3_srbench_spear_feynman": {
+      "total_laws": 6,
+      "exact_recovered": 6,
+      "laws": [
+        {
+          "id": "I.16.6",
+          "title": "Relativistic Velocity Addition",
+          "kernel": "rel_add",
+          "expr": "(a*x + b*y) / (1 + c*x*y)",
+          "alu_cost": 6,
+          "constants": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "spear_id_rmse": 0.0,
+          "spear_ood_rmse": 0.0,
+          "mlp_id_rmse": 0.00268,
+          "mlp_ood_rmse": 0.25936,
+          "kan_bernstein": null,
+          "recovered_exact": true
+        },
+        {
+          "id": "I.6.20a",
+          "title": "Gaussian Density",
+          "kernel": "gauss1d",
+          "expr": "a * exp(-b * x^2)",
+          "alu_cost": 11,
+          "constants": [
+            0.39894228040143304,
+            0.5000000000000051
+          ],
+          "spear_id_rmse": 8.27293972493733e-16,
+          "spear_ood_rmse": 4.4227816685966626e-16,
+          "mlp_id_rmse": 0.00113,
+          "mlp_ood_rmse": 0.41746,
+          "kan_bernstein": {
+            "id_rmse": 0.001119,
+            "ood_rmse": 0.1208,
+            "bernstein_containment_pct": 100.0
+          },
+          "recovered_exact": true
+        },
+        {
+          "id": "I.12.4",
+          "title": "Coulomb Inverse-Square",
+          "kernel": "inv_sq",
+          "expr": "a * x * y / (z^2)",
+          "alu_cost": 6,
+          "constants": [
+            1.0
+          ],
+          "spear_id_rmse": 0.0,
+          "spear_ood_rmse": 0.0,
+          "mlp_id_rmse": 0.0097,
+          "mlp_ood_rmse": 56.78696,
+          "kan_bernstein": null,
+          "recovered_exact": true
+        },
+        {
+          "id": "I.15.3x",
+          "title": "Lorentz Gamma Factor",
+          "kernel": "lorentz",
+          "expr": "a / sqrt(1 - b * x^2)",
+          "alu_cost": 9,
+          "constants": [
+            1.0,
+            1.0
+          ],
+          "spear_id_rmse": 0.0,
+          "spear_ood_rmse": 0.0,
+          "mlp_id_rmse": 0.00318,
+          "mlp_ood_rmse": 0.37501,
+          "kan_bernstein": {
+            "id_rmse": 0.012375,
+            "ood_rmse": 0.6368,
+            "bernstein_containment_pct": 100.0
+          },
+          "recovered_exact": true
+        },
+        {
+          "id": "I.8.14",
+          "title": "Euclidean Distance 2D",
+          "kernel": "euclid2d",
+          "expr": "sqrt(a * x^2 + b * y^2)",
+          "alu_cost": 7,
+          "constants": [
+            1.0,
+            1.0
+          ],
+          "spear_id_rmse": 0.0,
+          "spear_ood_rmse": 0.0,
+          "mlp_id_rmse": 0.01792,
+          "mlp_ood_rmse": 0.1689,
+          "kan_bernstein": null,
+          "recovered_exact": true
+        },
+        {
+          "id": "Lorenz-63",
+          "title": "Chaotic Lorenz dy/dt",
+          "kernel": "lorenz_y",
+          "expr": "x * (a - z) - b * y",
+          "alu_cost": 4,
+          "constants": [
+            28.0,
+            1.0
+          ],
+          "spear_id_rmse": 0.0,
+          "spear_ood_rmse": 0.0,
+          "mlp_id_rmse": 3.19426,
+          "mlp_ood_rmse": 355.42284,
+          "kan_bernstein": null,
+          "recovered_exact": true
+        }
+      ],
+      "wasm_export": {
+        "bytes": 1037,
+        "imports": 0,
+        "rel_add": 0.8461538461538461,
+        "euclid34": 5,
+        "lorenz": 33
+      }
+    },
+    "4_spear_vtrain": {
+      "micro_bench": {
+        "n_elements_per_rep": 100000,
+        "reps": 10,
+        "tanhf_ms": 30.66,
+        "gelu_quintic_ms": 0.59,
+        "gelu_erf_ms": 0.95,
+        "speedup_quintic_vs_tanhf": 52.23,
+        "speedup_erf_vs_tanhf": 32.37,
+        "linf_tanhf_approx": 0.0004734627796660895,
+        "linf_gelu_quintic": 0.017423716395051247,
+        "linf_gelu_erf": 2.0774950934665526e-05
+      },
+      "tinylm_runs": {
+        "ieee_tanhf": {
+          "act_mode": 0,
+          "elapsed_4t_ms": 1549.25,
+          "tokens_per_sec_4t": 93981.1,
+          "final_loss": 0.0137,
+          "det_1t_eq_4t": true,
+          "freivalds_failed": 0,
+          "generated_sample": "XENO BF16 lossless codec: memcmp == 0 on ons o"
+        },
+        "spear_gelu_quintic": {
+          "act_mode": 1,
+          "elapsed_4t_ms": 876.24,
+          "tokens_per_sec_4t": 166164.4,
+          "final_loss": 0.0138,
+          "det_1t_eq_4t": true,
+          "freivalds_failed": 0,
+          "generated_sample": "XENO BF16 lossless codec: memcmp == 0 on SENOS"
+        },
+        "spear_gelu_erf": {
+          "act_mode": 2,
+          "elapsed_4t_ms": 1055.82,
+          "tokens_per_sec_4t": 137902.6,
+          "final_loss": 0.0138,
+          "det_1t_eq_4t": true,
+          "freivalds_failed": 0,
+          "generated_sample": "XENO BF16 lossless codec: memcmp == 0 on mO/s "
+        }
+      }
+    },
+    "5_turing_rule110_adder4": {
+      "rule110": {
+        "exact_acc_pct": 100.0,
+        "learned_imm8": [
+          [
+            "0x6E"
+          ]
+        ],
+        "expected_imm8": "0x6E",
+        "vpternlog_instructions": 9,
+        "avx512_gsamples_per_sec": 2.44,
+        "parity_ok": true
+      },
+      "adder_4bit_ripple_carry": {
+        "learned_fa_sum_imm8": "0x96",
+        "learned_fa_carry_imm8": "0xE8",
+        "exhaustive_512_correct": 512,
+        "exhaustive_acc_pct": 100.0,
+        "vpternlog_instructions": 13,
+        "avx512_gsamples_per_sec": 2.19,
+        "parity_ok": true
+      }
+    },
+    "6_plato_photon_and_brainlab": {
+      "plato_photon": {
+        "n_donor_keys": 16384,
+        "dim": 64,
+        "n_anchors": 400,
+        "n_queries": 64,
+        "index_rebuilds": 0,
+        "controls": {
+          "adjoint_RT": {
+            "top1_recall_pct": 100.0,
+            "avg_pages_pruned_pct": 99.61,
+            "bound_violations": 0
+          },
+          "naive_forward_R": {
+            "top1_recall_pct": 0.0,
+            "avg_pages_pruned_pct": 80.44,
+            "bound_violations": 0
+          },
+          "identity": {
+            "top1_recall_pct": 0.0,
+            "avg_pages_pruned_pct": 81.47,
+            "bound_violations": 0
+          },
+          "random_ortho": {
+            "top1_recall_pct": 0.0,
+            "avg_pages_pruned_pct": 82.69,
+            "bound_violations": 0
+          }
+        }
+      },
+      "brainlab_noise_gate_demo": "UNCERTIFIED",
+      "mcnemar_power_table": [
+        {
+          "n": 8,
+          "power_eff_20pct": 0.3,
+          "power_eff_40pct": 5.1
+        },
+        {
+          "n": 32,
+          "power_eff_20pct": 43.7,
+          "power_eff_40pct": 95.0
+        },
+        {
+          "n": 64,
+          "power_eff_20pct": 85.3,
+          "power_eff_40pct": 100.0
+        },
+        {
+          "n": 256,
+          "power_eff_20pct": 100.0,
+          "power_eff_40pct": 100.0
+        }
+      ]
+    }
+  }
+}

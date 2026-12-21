@@ -78,6 +78,19 @@ Compiled with `gcc -O3 -march=native -fno-fast-math -fopenmp` (`native/libxeno_v
 
 `TinyLM` converges `4.7469 → 0.0137` and packs into lossless **`XBT1` (`46,224 B BF16 → 34,734 B`, `-24.86%` vs BF16 / `-62.43%` vs FP32, `memcmp == 0`)**.
 
+## `XIB-v2` — 6 Hard Official Benchmarks & 5 Cross-Ecosystem Synergies (`results/xib_v2_official.json`)
+
+Total wall-clock runtime: **`30.96 s`** (`23/23` `pytest` PASS). Adds `superspear`, `SpearVM` (`spear_ledger_v2.h`), `xeno-photon` (`CODEX-V5` Dual `AABB ∩ Ball`), and `brainlab` (`AffineModel` certified gate + `plato_adjoint.py`).
+
+| # | Official Benchmark / Synergy | Verified Result | Control / Baseline |
+| :---: | :--- | :--- | :--- |
+| **1** | **Chomsky $\text{NC}^1$-Complete $A_5$** (`60` elems, `SYN-1` `LIE-A5-ICOSA`) | **`100.0%` ID / `100.0%` `L=64` / `100.0%` `L=256`** (`1,266` p, `915.36 ms` 4T / `3.18×`, iso `2.04e-14 / 3.55e-15`, `1T==4T SHA-256`, `70/70` Freivalds) | `StdTransformer` (`22,332` p): `2.0% / 1.17% / 0.78%` (McNemar **`p = 1.38e-76`**, gate **`A>B`**) |
+| **2** | **`RULER / BABILong` `16K→262K`** (`SYN-2` `PHOTON-OMEGA` Dual `AABB ∩ Ball`) | `262K`: **`99.98%` top-4 pruned (`8.29×`)**, `0` drift, `0` violations; certified softmax (`τ=0.07, ε=1e-3`): **`16.75%` pruned (`1.93×`, err `1.74e-5`)** | AABB-only softmax: **`0.49%` pruned** (`34×` fewer!); diffuse 64K: `0.0%` pruned, exact, `0` violations |
+| **3** | **`SRBench / AI-Feynman` + `Lorenz-63`** (`SYN-4` `SPEAR-FEYNMAN` → WASM) | **`6/6` exact laws recovered** (`OOD RMSE ≤ 4.42e-16`), compiled to **`spear_feynman.wasm` (`1,037 B`, `0` imports)** | `DenseMLP` 3× OOD RMSE: `0.17` to **`355.42`** (`Lorenz-63`) / **`56.79`** (`Coulomb`) |
+| **4** | **`SPEAR-VTRAIN`** (`SYN-3`, zero-transcendental `SpearVM` training) | **`gelu_quintic`: `52.23×` micro (`166,164 tok/s`, `1.77×` e2e)**; **`gelu_erf`: `32.37×` micro (`137,903 tok/s`, `1.47×` e2e, `L∞=2.08e-5`)**, `1T==4T` PASS | `ieee_tanhf`: `93,981 tok/s` (`1,549.25 ms`, `L∞=4.73e-4`) |
+| **5** | **Turing-Complete `Rule-110` & 4-bit Adder** (`TERNLOG-NET` AVX-512) | `Rule-110`: **`100.0%` (`0x6E`, `9` `vpternlog`, `2.44 GS/s`)**; **4-bit Adder: `512/512` (`100.0%`, `0x96/0xE8`, `13` `vpternlog`, `2.19 GS/s`)** | Bit-exact Python vs AVX-512 verified |
+| **6** | **`PLATO-PHOTON` `16K` Telepathy + `BRAINLAB-GATE`** (`SYN-5`) | **`Adjoint R^T`: `100.0%` top-1 recall, `99.61%` pruned, `0` index rebuilds** | Forward `R`: **`0.0%`**, Identity: **`0.0%`**, Random: **`0.0%`**; noise gate: **`UNCERTIFIED`** (`n=8` power = `0.3%`) |
+
 ## Reproduce
 
 ```bash
@@ -85,5 +98,6 @@ bash build_native_and_wasm.sh
 bash build_vtrain.sh
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_benchmark
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_vtrain_bench
+/home/antigravity/repos/.venv-xl/bin/python -m xib_v2.run_xib_v2
 /home/antigravity/repos/.venv-xl/bin/python -m pytest -v tests
 ```

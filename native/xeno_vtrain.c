@@ -19,6 +19,7 @@
 #include <time.h>
 #include <omp.h>
 #include "xeno_crc32c_heal.h"
+#include "spear_ledger_v2.h"
 
 #if defined(__AVX512F__)
 #include <immintrin.h>
@@ -469,16 +470,16 @@ void vtrain_lie_ssm_fit(
                 double l_fwd_iso = 0.0;
                 double l_bwd_iso = 0.0;
 
-                /* Stack scratch up to T<=64, B<=8, C<=16 */
-                double h_buf[64 * 24];
-                double R_buf[64 * 8 * 9];
-                double dflats[64 * 24];
+                /* Scratch buffers up to T<=256, B<=8 (D<=24), C<=64 */
+                double *h_buf = (double *)malloc(256 * 24 * sizeof(double));
+                double *R_buf = (double *)malloc(256 * 8 * 9 * sizeof(double));
+                double *dflats = (double *)malloc(256 * 24 * sizeof(double));
 
                 for (int idx = lo; idx < hi; idx++) {
                     int si = perm[idx];
                     int off = seq_offsets[si];
                     int T = seq_lens[si];
-                    if (T > 64) T = 64;
+                    if (T > 256) T = 256;
                     const int32_t *toks = tokens_flat + off;
                     const int32_t *tgts = targets_flat + off;
 
@@ -499,7 +500,7 @@ void vtrain_lie_ssm_fit(
                         for (int d = 0; d < D; d++) h_buf[t * D + d] = hcur[d];
 
                         /* Logits & softmax CE */
-                        double logits[16];
+                        double logits[64];
                         double mx = -1e30;
                         for (int c = 0; c < num_classes; c++) {
                             double z = hb[c];
@@ -508,7 +509,7 @@ void vtrain_lie_ssm_fit(
                             if (z > mx) mx = z;
                         }
                         double sm_sum = 0.0;
-                        double probs[16];
+                        double probs[64];
                         for (int c = 0; c < num_classes; c++) {
                             probs[c] = exp(logits[c] - mx);
                             sm_sum += probs[c];
@@ -518,7 +519,7 @@ void vtrain_lie_ssm_fit(
                         local_loss += -log(probs[y] + 1e-12);
                         local_steps++;
 
-                        double dl[16];
+                        double dl[64];
                         for (int c = 0; c < num_classes; c++) dl[c] = probs[c];
                         dl[y] -= 1.0;
 
@@ -559,6 +560,7 @@ void vtrain_lie_ssm_fit(
                     for (int d = 0; d < D; d++) g_h0[d] += dh_carry[d];
                 }
 
+                free(h_buf); free(R_buf); free(dflats);
                 sh_loss[s] = local_loss;
                 sh_steps[s] = local_steps;
                 sh_fwd_iso[s] = l_fwd_iso;
@@ -606,14 +608,16 @@ void vtrain_lie_ssm_fit(
 
         /* Periodic Freivalds verification on head projection (hw) */
         {
+            int Kd = D < 16 ? D : 16;
+            int Nc = num_classes < 16 ? num_classes : 16;
             float A_f[16], B_f[16 * 16], C_f[16];
-            for (int d = 0; d < D && d < 16; d++) A_f[d] = (float)h0[d];
-            for (int d = 0; d < D && d < 16; d++)
-                for (int c = 0; c < num_classes && c < 16; c++)
-                    B_f[d * num_classes + c] = (float)hw[d * num_classes + c];
-            vtrain_sgemm_nn(A_f, B_f, C_f, 1, D < 16 ? D : 16, num_classes < 16 ? num_classes : 16, 0);
+            for (int d = 0; d < Kd; d++) A_f[d] = (float)h0[d];
+            for (int d = 0; d < Kd; d++)
+                for (int c = 0; c < Nc; c++)
+                    B_f[d * Nc + c] = (float)hw[d * num_classes + c];
+            vtrain_sgemm_nn(A_f, B_f, C_f, 1, Kd, Nc, 0);
             float rel = 0.0f;
-            if (vtrain_freivalds_verify_f32(A_f, B_f, C_f, 1, D < 16 ? D : 16, num_classes < 16 ? num_classes : 16, 3, (uint64_t)ep + 101ULL, 1e-4f, &rel))
+            if (vtrain_freivalds_verify_f32(A_f, B_f, C_f, 1, Kd, Nc, 3, (uint64_t)ep + 101ULL, 1e-4f, &rel))
                 fv_pass++;
             else
                 fv_fail++;
@@ -856,6 +860,120 @@ static inline float gelu_bwd_f(float x, float dy) {
     return dy * (0.5f * (1.0f + t) + 0.5f * x * (1.0f - t * t) * du);
 }
 
+/* SpearVM / superspear zero-transcendental activations (from spear_ledger_v2.h) */
+static inline float spear_gelu_quintic_f(float x) {
+    const float A = (float)SPV2_GELUQ_A;
+    const float OFF = (float)SPV2_GELUQ_OFF;
+    float t = A * x + 0.5f;
+    if (t <= 0.0f) return -OFF;
+    if (t >= 1.0f) return x - OFF;
+    float t2 = t * t;
+    float s = t2 * t * (6.0f * t2 - 15.0f * t + 10.0f);
+    return x * s - OFF;
+}
+
+static inline float spear_gelu_quintic_bwd_f(float x, float dy) {
+    const float A = (float)SPV2_GELUQ_A;
+    float t = A * x + 0.5f;
+    if (t <= 0.0f) return 0.0f;
+    if (t >= 1.0f) return dy;
+    float t2 = t * t;
+    float s = t2 * t * (6.0f * t2 - 15.0f * t + 10.0f);
+    float u = 1.0f - t;
+    float ds_dt = 30.0f * t2 * u * u;
+    return dy * (s + x * A * ds_dt);
+}
+
+static inline float spear_erf_v2_f(float x) {
+    static const float N[5] = {
+        1.1284175126690328f, 0.1834827719482301f, 0.05733736747309768f,
+        0.002484300602066104f, 3.7278535047574997e-6f
+    };
+    static const float D[6] = {
+        1.0f, 0.49647158967186056f, 0.11491028209626303f,
+        0.016171742220534337f, 1.8665647760964934e-4f, -1.7440180740707955e-7f
+    };
+    float sgn = (x < 0.0f) ? -1.0f : 1.0f;
+    float ax = fabsf(x);
+    if (ax > 3.5f) return sgn;
+    float y = ax * ax;
+    float num = (((N[4]*y + N[3])*y + N[2])*y + N[1])*y + N[0];
+    float den = ((((D[5]*y + D[4])*y + D[3])*y + D[2])*y + D[1])*y + D[0];
+    return sgn * ax * (num / den);
+}
+
+static inline float spear_gelu_erf_f(float x) {
+    const float INV_SQRT2 = 0.7071067811865475f;
+    return 0.5f * x * (1.0f + spear_erf_v2_f(x * INV_SQRT2));
+}
+
+static inline float spear_gelu_erf_bwd_f(float x, float dy) {
+    const float INV_SQRT2 = 0.7071067811865475f;
+    const float INV_SQRT2PI = 0.3989422804014327f;
+    float e = spear_erf_v2_f(x * INV_SQRT2);
+    float pdf = INV_SQRT2PI * expf(-0.5f * x * x);
+    return dy * (0.5f * (1.0f + e) + x * pdf);
+}
+
+static int g_lm_act_mode = 0; /* 0 = IEEE tanhf, 1 = SpearVM gelu_quintic, 2 = SpearVM gelu_erf */
+
+static inline float gelu_act_f(float x) {
+    if (g_lm_act_mode == 1) return spear_gelu_quintic_f(x);
+    if (g_lm_act_mode == 2) return spear_gelu_erf_f(x);
+    return gelu_f(x);
+}
+
+static inline float gelu_act_bwd_f(float x, float dy) {
+    if (g_lm_act_mode == 1) return spear_gelu_quintic_bwd_f(x, dy);
+    if (g_lm_act_mode == 2) return spear_gelu_erf_bwd_f(x, dy);
+    return gelu_bwd_f(x, dy);
+}
+
+/* out_stats[6]: [ms_tanh, ms_quintic, ms_erf, linf_tanh, linf_quintic, linf_erf] */
+void vtrain_bench_spear_activations(int n, double out_stats[6]) {
+    float *x = (float *)malloc((size_t)n * sizeof(float));
+    float *y = (float *)malloc((size_t)n * sizeof(float));
+    for (int i = 0; i < n; i++) x[i] = -3.5f + 7.0f * (float)i / (float)(n - 1);
+
+    volatile float sink = 0.0f;
+    double t0 = now_ms();
+    for (int r = 0; r < 10; r++) {
+        for (int i = 0; i < n; i++) y[i] = gelu_f(x[i]);
+        sink = y[r];
+    }
+    double ms_tanh = now_ms() - t0;
+
+    t0 = now_ms();
+    for (int r = 0; r < 10; r++) {
+        for (int i = 0; i < n; i++) y[i] = spear_gelu_quintic_f(x[i]);
+        sink = y[r];
+    }
+    double ms_q = now_ms() - t0;
+
+    t0 = now_ms();
+    for (int r = 0; r < 10; r++) {
+        for (int i = 0; i < n; i++) y[i] = spear_gelu_erf_f(x[i]);
+        sink = y[r];
+    }
+    double ms_e = now_ms() - t0;
+    (void)sink;
+
+    double l_t = 0.0, l_q = 0.0, l_e = 0.0;
+    for (int i = 0; i < n; i++) {
+        double xd = (double)x[i];
+        double ref = 0.5 * xd * (1.0 + erf(xd * 0.70710678118654752440));
+        double et = fabs((double)gelu_f(x[i]) - ref);
+        double eq = fabs((double)spear_gelu_quintic_f(x[i]) - ref);
+        double ee = fabs((double)spear_gelu_erf_f(x[i]) - ref);
+        if (et > l_t) l_t = et;
+        if (eq > l_q) l_q = eq;
+        if (ee > l_e) l_e = ee;
+    }
+    out_stats[0] = ms_tanh; out_stats[1] = ms_q; out_stats[2] = ms_e;
+    out_stats[3] = l_t;     out_stats[4] = l_q;  out_stats[5] = l_e;
+    free(x); free(y);
+}
+
 static void ln_fwd_seq(const float *x, const float *g, const float *b, float *y, float *xh, float *inv, int T, int D) {
     for (int t = 0; t < T; t++) {
         const float *xt = x + t * D;
@@ -991,7 +1109,7 @@ static float lm_seq_fwd_bwd(
             for (int f = 0; f < FF; f++) {
                 float zv = z1i[t * FF + f] + p[ly->b1[i] + f];
                 z1i[t * FF + f] = zv;
-                a1i[t * FF + f] = gelu_f(zv);
+                a1i[t * FF + f] = gelu_act_f(zv);
             }
         float fo[LM_MAX_S * LM_MAX_D];
         vtrain_sgemm_nn(a1i, p + ly->w2[i], fo, T, FF, D, 0);
@@ -1059,7 +1177,7 @@ static float lm_seq_fwd_bwd(
         float dz1[LM_MAX_S * LM_MAX_FF];
         for (int t = 0; t < T; t++)
             for (int f = 0; f < FF; f++) {
-                float gv = gelu_bwd_f(z1i[t * FF + f], da1[t * FF + f]);
+                float gv = gelu_act_bwd_f(z1i[t * FF + f], da1[t * FF + f]);
                 dz1[t * FF + f] = gv;
                 grads[ly->b1[i] + f] += gv;
             }
@@ -1352,7 +1470,7 @@ void vtrain_tinylm_generate(
             float z1[LM_MAX_S * LM_MAX_FF], a1[LM_MAX_S * LM_MAX_FF];
             vtrain_sgemm_nn(h2, params + ly.w1[i], z1, T, D, FF, 0);
             for (int t = 0; t < T; t++)
-                for (int f = 0; f < FF; f++) a1[t * FF + f] = gelu_f(z1[t * FF + f] + params[ly.b1[i] + f]);
+                for (int f = 0; f < FF; f++) a1[t * FF + f] = gelu_act_f(z1[t * FF + f] + params[ly.b1[i] + f]);
             float fo[LM_MAX_S * LM_MAX_D];
             vtrain_sgemm_nn(a1, params + ly.w2[i], fo, T, FF, D, 0);
             for (int t = 0; t < T; t++)
@@ -1370,4 +1488,99 @@ void vtrain_tinylm_generate(
         }
         out_tokens[cur_len++] = best;
     }
+}
+
+void vtrain_set_act_mode(int mode) {
+    g_lm_act_mode = mode;
+}
+
+void vtrain_tinylm_fit_act(
+    int act_mode,
+    int V, int S, int D, int H, int FF, int L,
+    const int32_t *seq_inp, const int32_t *seq_tgt, int n_seqs, int seq_len,
+    int epochs, float lr, uint64_t seed,
+    int corrupt_epoch, int enable_lazarus,
+    float *params_out,
+    VTrainLmCert *cert_out
+) {
+    g_lm_act_mode = act_mode;
+    vtrain_tinylm_fit(V, S, D, H, FF, L, seq_inp, seq_tgt, n_seqs, seq_len,
+                      epochs, lr, seed, corrupt_epoch, enable_lazarus, params_out, cert_out);
+}
+
+/* Native C99 AVX-512/OpenMP Transformer classification eval on fixed-length batches
+ * (reuses LmLayout with V = max(vocab_in, num_classes) and sliding window up to S). */
+double vtrain_tf_cls_eval(
+    int V, int S, int D, int H, int FF, int L,
+    const float *params,
+    const int32_t *tokens, const int32_t *targets, int n_seqs, int seq_len
+) {
+    LmLayout ly;
+    lm_init_layout(&ly, V, S, D, H, FF, L);
+    int HD = D / H;
+    float scale = 1.0f / sqrtf((float)HD);
+    int ok = 0;
+
+    #pragma omp parallel for reduction(+:ok) schedule(static)
+    for (int si = 0; si < n_seqs; si++) {
+        int T = seq_len < S ? seq_len : S;
+        int start = seq_len - T;
+        const int32_t *inp = tokens + si * seq_len + start;
+        float cur_x[LM_MAX_S * LM_MAX_D];
+        for (int t = 0; t < T; t++)
+            for (int d = 0; d < D; d++)
+                cur_x[t * D + d] = params[ly.emb_off + inp[t] * D + d] + params[ly.pos_off + t * D + d];
+        for (int i = 0; i < L; i++) {
+            float h1[LM_MAX_S * LM_MAX_D], xh[LM_MAX_S * LM_MAX_D], inv[LM_MAX_S];
+            ln_fwd_seq(cur_x, params + ly.ln1_g[i], params + ly.ln1_b[i], h1, xh, inv, T, D);
+            float q[LM_MAX_S * LM_MAX_D], k[LM_MAX_S * LM_MAX_D], v[LM_MAX_S * LM_MAX_D];
+            vtrain_sgemm_nn(h1, params + ly.wq[i], q, T, D, D, 0);
+            vtrain_sgemm_nn(h1, params + ly.wk[i], k, T, D, D, 0);
+            vtrain_sgemm_nn(h1, params + ly.wv[i], v, T, D, D, 0);
+            float ctx[LM_MAX_S * LM_MAX_D];
+            for (int h = 0; h < H; h++) {
+                for (int t = 0; t < T; t++) {
+                    float w[LM_MAX_S], mx = -1e30f;
+                    for (int s = 0; s <= t; s++) {
+                        float dot = 0.0f;
+                        for (int d = 0; d < HD; d++) dot += q[t * D + h * HD + d] * k[s * D + h * HD + d];
+                        w[s] = dot * scale;
+                        if (w[s] > mx) mx = w[s];
+                    }
+                    float sum = 0.0f;
+                    for (int s = 0; s <= t; s++) { w[s] = expf(w[s] - mx); sum += w[s]; }
+                    for (int d = 0; d < HD; d++) {
+                        float cv = 0.0f;
+                        for (int s = 0; s <= t; s++) cv += (w[s] / sum) * v[s * D + h * HD + d];
+                        ctx[t * D + h * HD + d] = cv;
+                    }
+                }
+            }
+            float ao[LM_MAX_S * LM_MAX_D];
+            vtrain_sgemm_nn(ctx, params + ly.wo[i], ao, T, D, D, 0);
+            for (int j = 0; j < T * D; j++) cur_x[j] += ao[j];
+            float h2[LM_MAX_S * LM_MAX_D];
+            ln_fwd_seq(cur_x, params + ly.ln2_g[i], params + ly.ln2_b[i], h2, xh, inv, T, D);
+            float z1[LM_MAX_S * LM_MAX_FF], a1[LM_MAX_S * LM_MAX_FF];
+            vtrain_sgemm_nn(h2, params + ly.w1[i], z1, T, D, FF, 0);
+            for (int t = 0; t < T; t++)
+                for (int f = 0; f < FF; f++) a1[t * FF + f] = gelu_act_f(z1[t * FF + f] + params[ly.b1[i] + f]);
+            float fo[LM_MAX_S * LM_MAX_D];
+            vtrain_sgemm_nn(a1, params + ly.w2[i], fo, T, FF, D, 0);
+            for (int t = 0; t < T; t++)
+                for (int d = 0; d < D; d++) cur_x[t * D + d] += fo[t * D + d] + params[ly.b2[i] + d];
+        }
+        float xf[LM_MAX_S * LM_MAX_D], xhf[LM_MAX_S * LM_MAX_D], invf[LM_MAX_S];
+        ln_fwd_seq(cur_x, params + ly.lnf_g, params + ly.lnf_b, xf, xhf, invf, T, D);
+        int best = 0;
+        float bz = -1e30f;
+        const float *xlast = xf + (T - 1) * D;
+        for (int v = 0; v < V; v++) {
+            float z = params[ly.lmb + v];
+            for (int d = 0; d < D; d++) z += xlast[d] * params[ly.lmw + d * V + v];
+            if (z > bz) { bz = z; best = v; }
+        }
+        if (best == targets[si]) ok++;
+    }
+    return 100.0 * (double)ok / (double)(n_seqs > 0 ? n_seqs : 1);
 }
