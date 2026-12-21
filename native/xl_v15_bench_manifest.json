@@ -1,0 +1,249 @@
+[
+  {
+    "name": "xl_v15_ternlog_circuit",
+    "ret": "void",
+    "ret_base": "void",
+    "args": [
+      {
+        "name": "out",
+        "type": "u32[4096]",
+        "base": "u32",
+        "dims": [
+          4096
+        ],
+        "len": 4096,
+        "array": true
+      },
+      {
+        "name": "a",
+        "type": "u32[4096]",
+        "base": "u32",
+        "dims": [
+          4096
+        ],
+        "len": 4096,
+        "array": true
+      },
+      {
+        "name": "b",
+        "type": "u32[4096]",
+        "base": "u32",
+        "dims": [
+          4096
+        ],
+        "len": 4096,
+        "array": true
+      },
+      {
+        "name": "c",
+        "type": "u32[4096]",
+        "base": "u32",
+        "dims": [
+          4096
+        ],
+        "len": 4096,
+        "array": true
+      }
+    ],
+    "module": "xl_v15_bench"
+  },
+  {
+    "name": "xl_v15_gelu_spear",
+    "ret": "void",
+    "ret_base": "void",
+    "args": [
+      {
+        "name": "out",
+        "type": "f32[16384]",
+        "base": "f32",
+        "dims": [
+          16384
+        ],
+        "len": 16384,
+        "array": true
+      },
+      {
+        "name": "x",
+        "type": "f32[16384]",
+        "base": "f32",
+        "dims": [
+          16384
+        ],
+        "len": 16384,
+        "array": true
+      }
+    ],
+    "module": "xl_v15_bench"
+  },
+  {
+    "name": "xl_v15_sgemm_verified",
+    "ret": "void",
+    "ret_base": "void",
+    "args": [
+      {
+        "name": "C",
+        "type": "f32[128][128]",
+        "base": "f32",
+        "dims": [
+          128,
+          128
+        ],
+        "len": 16384,
+        "array": true
+      },
+      {
+        "name": "A",
+        "type": "f32[128][128]",
+        "base": "f32",
+        "dims": [
+          128,
+          128
+        ],
+        "len": 16384,
+        "array": true
+      },
+      {
+        "name": "B",
+        "type": "f32[128][128]",
+        "base": "f32",
+        "dims": [
+          128,
+          128
+        ],
+        "len": 16384,
+        "array": true
+      }
+    ],
+    "module": "xl_v15_bench"
+  },
+  {
+    "name": "xl_v15_photon_dual_bounds",
+    "ret": "void",
+    "ret_base": "void",
+    "args": [
+      {
+        "name": "out_lb",
+        "type": "f32[4096]",
+        "base": "f32",
+        "dims": [
+          4096
+        ],
+        "len": 4096,
+        "array": true
+      },
+      {
+        "name": "out_ub",
+        "type": "f32[4096]",
+        "base": "f32",
+        "dims": [
+          4096
+        ],
+        "len": 4096,
+        "array": true
+      },
+      {
+        "name": "q",
+        "type": "f32[64]",
+        "base": "f32",
+        "dims": [
+          64
+        ],
+        "len": 64,
+        "array": true
+      },
+      {
+        "name": "p_min",
+        "type": "f32[4096][64]",
+        "base": "f32",
+        "dims": [
+          4096,
+          64
+        ],
+        "len": 262144,
+        "array": true
+      },
+      {
+        "name": "p_max",
+        "type": "f32[4096][64]",
+        "base": "f32",
+        "dims": [
+          4096,
+          64
+        ],
+        "len": 262144,
+        "array": true
+      },
+      {
+        "name": "p_mu",
+        "type": "f32[4096][64]",
+        "base": "f32",
+        "dims": [
+          4096,
+          64
+        ],
+        "len": 262144,
+        "array": true
+      },
+      {
+        "name": "p_rad",
+        "type": "f32[4096]",
+        "base": "f32",
+        "dims": [
+          4096
+        ],
+        "len": 4096,
+        "array": true
+      },
+      {
+        "name": "qnorm",
+        "type": "f32",
+        "base": "f32",
+        "dims": [],
+        "len": 1,
+        "array": false
+      }
+    ],
+    "module": "xl_v15_bench"
+  },
+  {
+    "name": "xl_v15_so3_batch",
+    "ret": "void",
+    "ret_base": "void",
+    "args": [
+      {
+        "name": "out",
+        "type": "f32[4096][3]",
+        "base": "f32",
+        "dims": [
+          4096,
+          3
+        ],
+        "len": 12288,
+        "array": true
+      },
+      {
+        "name": "omega",
+        "type": "f32[4096][3]",
+        "base": "f32",
+        "dims": [
+          4096,
+          3
+        ],
+        "len": 12288,
+        "array": true
+      },
+      {
+        "name": "v",
+        "type": "f32[4096][3]",
+        "base": "f32",
+        "dims": [
+          4096,
+          3
+        ],
+        "len": 12288,
+        "array": true
+      }
+    ],
+    "module": "xl_v15_bench"
+  }
+]

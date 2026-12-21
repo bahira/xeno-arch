@@ -91,13 +91,34 @@ Total wall-clock runtime: **`30.96 s`** (`23/23` `pytest` PASS). Adds `superspea
 | **5** | **Turing-Complete `Rule-110` & 4-bit Adder** (`TERNLOG-NET` AVX-512) | `Rule-110`: **`100.0%` (`0x6E`, `9` `vpternlog`, `2.44 GS/s`)**; **4-bit Adder: `512/512` (`100.0%`, `0x96/0xE8`, `13` `vpternlog`, `2.19 GS/s`)** | Bit-exact Python vs AVX-512 verified |
 | **6** | **`PLATO-PHOTON` `16K` Telepathy + `BRAINLAB-GATE`** (`SYN-5`) | **`Adjoint R^T`: `100.0%` top-1 recall, `99.61%` pruned, `0` index rebuilds** | Forward `R`: **`0.0%`**, Identity: **`0.0%`**, Random: **`0.0%`**; noise gate: **`UNCERTIFIED`** (`n=8` power = `0.3%`) |
 
+## XL v1.5 Single-Source Compiler Showdown (`results/xl_v15_showdown.json`)
+
+One `.xl` source (`native/xl_v15_bench.xl`) compiled by `xeno-lang` (`xlc.py` v1.5.0, branch `feat/xlc-v15-avx512-synergies`) into:
+- **`native/libxl_v15_native.so`** (`gcc -O3 -mavx512f -mfma -fopenmp -fno-fast-math`): **`541` `%zmm`**, **`4` `vpternlogd`**.
+- **`native/xl_v15_bench.wasm`** (`clang --target=wasm32 -O3 -ffreestanding -nostdlib`): **`5,055 B`, `0` imports**.
+- Compared head-to-head against authentic **XL v1.4 AVX2 1T** (`native/xl_v14_baseline.xl`, `0` `%zmm`, `0` `vpternlogd`) and **Hand-Written C99 AVX-512F + OpenMP** (`native/xl_v15_c99_ref.c`, `100` `%zmm`, `4` `vpternlogd`).
+
+| Kernel | XL v1.4 AVX2 `1T` | XL v1.5 AVX-512 `4T` | Hand C99 AVX-512 `4T` | Same-Source `wasm32` | v1.5 vs v1.4 | v1.5 vs C99 | `1T == 4T` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | :---: |
+| **`ternlog_circuit`** (`131,072` bits) | `12.78 µs` | **`12.53 µs`** | `12.68 µs` | `21.60 µs` | `1.02×` | **`1.01×`** (win) | PASS |
+| **`gelu_spear`** (`@spear_fast`, `16,384` f32) | `36.24 µs` | **`11.46 µs`** | `12.01 µs` | `49.10 µs` | **`3.16×`** | **`1.05×`** (win) | PASS |
+| **`sgemm_verified`** (`128×128`, `@parallel_det` + `@verify_freivalds`) | `142.17 µs` | **`96.95 µs`** | `85.95 µs` | `2,280.57 µs` | **`1.47×`** | `0.89×` (`-11%`) | PASS |
+| **`photon_dual_bounds`** (`4,096×64`, Dual `AABB ∩ Ball`) | `503.26 µs` | `135.26 µs` | **`52.80 µs`** | `682.08 µs` | **`3.72×`** | `0.39×` (gap: ternary select) | PASS |
+| **`so3_batch`** (`4,096×3`, Rodrigues) | `98.69 µs` | **`32.05 µs`** | `32.37 µs` | `123.57 µs` | **`3.08×`** | **`1.01×`** (win) | PASS |
+
+- **Audit & parity:** `freivalds_passed = 130, freivalds_failed = 0`; `ternlog` **bit-exact** vs C99 & WASM; `sgemm` **`0.0`** max diff vs C99 & NumPy (`1.49e-7` vs WASM); `so3` **`0.0`** max diff vs C99 (isometry err `7.15e-7`); `gelu_spear` $L_\infty = 0.01742$ vs exact `erf`.
+- **Honest XL v1.6 gap:** `photon_dual_bounds` is `2.56×` slower than hand-written C99 because `xlc` does not yet lower ternary selects (`qv >= 0.0 ? qlo : qhi`) to AVX-512F masked `_mm512_mask_mov_ps`.
+
 ## Reproduce
 
 ```bash
 bash build_native_and_wasm.sh
 bash build_vtrain.sh
+bash build_xl_v15.sh
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_benchmark
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_vtrain_bench
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v2.run_xib_v2
+/home/antigravity/repos/.venv-xl/bin/python -m xib_v2.run_xl_v15_bench
 /home/antigravity/repos/.venv-xl/bin/python -m pytest -v tests
 ```
+

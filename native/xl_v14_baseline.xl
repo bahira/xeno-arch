@@ -1,0 +1,116 @@
+// xl_v14_baseline.xl — Authentic XL v1.4 baseline (identical algorithms,
+// WITHOUT @spear_fast, @parallel_det, or @verify_freivalds, compiled 1T AVX2).
+
+const TL_N: usize = 4096
+const GELU_N: usize = 16384
+const MM_N: usize = 128
+const PH_PAGES: usize = 4096
+const PH_DIM: usize = 64
+const SO3_N: usize = 4096
+
+@export
+fn xl_v14_ternlog_circuit(
+  out: u32[TL_N],
+  a: u32[TL_N],
+  b: u32[TL_N],
+  c: u32[TL_N]
+) -> void {
+  for i in 0..TL_N {
+    let maj: u32 = ternlog_u32(a[i], b[i], c[i], 0xE8)
+    let par: u32 = ternlog_u32(a[i], b[i], c[i], 0x96)
+    out[i] = ternlog_u32(maj, par, ~a[i], 0x6E)
+  }
+}
+
+@export
+fn xl_v14_gelu_spear(out: f32[GELU_N], x: f32[GELU_N]) -> void {
+  for i in 0..GELU_N {
+    out[i] = gelu_fast(x[i])
+  }
+}
+
+@export
+fn xl_v14_sgemm(
+  C: f32[MM_N][MM_N],
+  A: f32[MM_N][MM_N],
+  B: f32[MM_N][MM_N]
+) -> void {
+  for i in 0..MM_N {
+    for j in 0..MM_N {
+      C[i, j] = 0.0
+    }
+    for k in 0..MM_N {
+      let aik: f32 = A[i, k]
+      for j in 0..MM_N {
+        C[i, j] += aik * B[k, j]
+      }
+    }
+  }
+}
+
+@export
+fn xl_v14_photon_dual_bounds(
+  out_lb: f32[PH_PAGES],
+  out_ub: f32[PH_PAGES],
+  q: f32[PH_DIM],
+  p_min: f32[PH_PAGES][PH_DIM],
+  p_max: f32[PH_PAGES][PH_DIM],
+  p_mu: f32[PH_PAGES][PH_DIM],
+  p_rad: f32[PH_PAGES],
+  qnorm: f32
+) -> void {
+  for p in 0..PH_PAGES {
+    let lb_box: f32 = 0.0
+    let ub_box: f32 = 0.0
+    let c_dot: f32 = 0.0
+    for d in 0..PH_DIM {
+      let qv: f32 = q[d]
+      let lo: f32 = p_min[p, d]
+      let hi: f32 = p_max[p, d]
+      let qlo: f32 = qv * lo
+      let qhi: f32 = qv * hi
+      lb_box += qv >= 0.0 ? qlo : qhi
+      ub_box += qv >= 0.0 ? qhi : qlo
+      c_dot += qv * p_mu[p, d]
+    }
+    let qr: f32 = qnorm * p_rad[p]
+    let lb_ball: f32 = c_dot - qr
+    let ub_ball: f32 = c_dot + qr
+    out_lb[p] = lb_ball > lb_box ? lb_ball : lb_box
+    out_ub[p] = ub_ball < ub_box ? ub_ball : ub_box
+  }
+}
+
+@export
+fn xl_v14_so3_batch(
+  out: f32[SO3_N][3],
+  omega: f32[SO3_N][3],
+  v: f32[SO3_N][3]
+) -> void {
+  for i in 0..SO3_N {
+    let wx: f32 = omega[i, 0]
+    let wy: f32 = omega[i, 1]
+    let wz: f32 = omega[i, 2]
+    let vx: f32 = v[i, 0]
+    let vy: f32 = v[i, 1]
+    let vz: f32 = v[i, 2]
+
+    let th2: f32 = wx * wx + wy * wy + wz * wz
+    let th: f32 = sqrt(th2)
+
+    let a: f32 = th < 0.001 ? (1.0 - th2 / 6.0 + (th2 * th2) / 120.0) : (sin(th) / th)
+    let b: f32 = th < 0.001 ? (0.5 - th2 / 24.0 + (th2 * th2) / 720.0) : ((1.0 - cos(th)) / th2)
+
+    let k1x: f32 = wy * vz - wz * vy
+    let k1y: f32 = wz * vx - wx * vz
+    let k1z: f32 = wx * vy - wy * vx
+
+    let k2x: f32 = wy * k1z - wz * k1y
+    let k2y: f32 = wz * k1x - wx * k1z
+    let k2z: f32 = wx * k1y - wy * k1x
+
+    out[i, 0] = vx + a * k1x + b * k2x
+    out[i, 1] = vy + a * k1y + b * k2y
+    out[i, 2] = vz + a * k1z + b * k2z
+  }
+}
