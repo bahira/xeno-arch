@@ -391,8 +391,10 @@ def main() -> None:
             "all_det_1t_eq_4t": all(det_exact.values()),
         }
 
+        sys.path.insert(0, "/home/antigravity/repos/xeno-lang")
+        import xlc as _xlc
         payload = {
-            "xlc_version": "1.5.0",
+            "xlc_version": _xlc.__version__,
             "host_cpu_flags": ["avx2", "fma", "avx512f"],
             "omp_threads": 4,
             "compiler": "gcc 13.3.0 (-O3 -fno-fast-math) / clang 18.1.3 (wasm32)",

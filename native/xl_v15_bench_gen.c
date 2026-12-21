@@ -257,7 +257,194 @@ XL_EXPORT void xl_xl_v15_photon_dual_bounds(float *restrict out_lb, float *restr
             float ub_box = 0.0f;
             float c_dot = 0.0f;
             const size_t _end_5 = (size_t)(64);
-            for (size_t d = (size_t)(0); d < _end_5; ++d) {
+            #if defined(__AVX512F__)
+            {
+                size_t d = 0;
+                __m512 _vacc = _mm512_set1_ps(0);
+                __m512 _vacc_1 = _mm512_set1_ps(0);
+                __m512 _vacc_2 = _mm512_set1_ps(0);
+                const size_t _vn_8 = _end_5 & ~(size_t)15;
+                for (; d < _vn_8; d += 16) {
+                    __m512 _vqv = _mm512_loadu_ps((q) + d);
+                    __m512 _vlo = _mm512_loadu_ps((p_min + (p)*64) + d);
+                    __m512 _vhi = _mm512_loadu_ps((p_max + (p)*64) + d);
+                    __m512 _vqlo = _mm512_mul_ps(_vqv, _vlo);
+                    __m512 _vqhi = _mm512_mul_ps(_vqv, _vhi);
+                    _vacc = _mm512_add_ps(_vacc, _mm512_mask_mov_ps(_vqhi, _mm512_cmp_ps_mask(_vqv, _mm512_set1_ps(0.0f), _CMP_GE_OQ), _vqlo));
+                    _vacc_1 = _mm512_add_ps(_vacc_1, _mm512_mask_mov_ps(_vqlo, _mm512_cmp_ps_mask(_vqv, _mm512_set1_ps(0.0f), _CMP_GE_OQ), _vqhi));
+                    _vacc_2 = _mm512_add_ps(_vacc_2, _mm512_mul_ps(_vqv, _mm512_loadu_ps((p_mu + (p)*64) + d)));
+                }
+                float _lane[16];
+                _mm512_storeu_ps(_lane, _vacc);
+                lb_box += _lane[0];
+                lb_box += _lane[1];
+                lb_box += _lane[2];
+                lb_box += _lane[3];
+                lb_box += _lane[4];
+                lb_box += _lane[5];
+                lb_box += _lane[6];
+                lb_box += _lane[7];
+                lb_box += _lane[8];
+                lb_box += _lane[9];
+                lb_box += _lane[10];
+                lb_box += _lane[11];
+                lb_box += _lane[12];
+                lb_box += _lane[13];
+                lb_box += _lane[14];
+                lb_box += _lane[15];
+                float _lane_1[16];
+                _mm512_storeu_ps(_lane_1, _vacc_1);
+                ub_box += _lane_1[0];
+                ub_box += _lane_1[1];
+                ub_box += _lane_1[2];
+                ub_box += _lane_1[3];
+                ub_box += _lane_1[4];
+                ub_box += _lane_1[5];
+                ub_box += _lane_1[6];
+                ub_box += _lane_1[7];
+                ub_box += _lane_1[8];
+                ub_box += _lane_1[9];
+                ub_box += _lane_1[10];
+                ub_box += _lane_1[11];
+                ub_box += _lane_1[12];
+                ub_box += _lane_1[13];
+                ub_box += _lane_1[14];
+                ub_box += _lane_1[15];
+                float _lane_2[16];
+                _mm512_storeu_ps(_lane_2, _vacc_2);
+                c_dot += _lane_2[0];
+                c_dot += _lane_2[1];
+                c_dot += _lane_2[2];
+                c_dot += _lane_2[3];
+                c_dot += _lane_2[4];
+                c_dot += _lane_2[5];
+                c_dot += _lane_2[6];
+                c_dot += _lane_2[7];
+                c_dot += _lane_2[8];
+                c_dot += _lane_2[9];
+                c_dot += _lane_2[10];
+                c_dot += _lane_2[11];
+                c_dot += _lane_2[12];
+                c_dot += _lane_2[13];
+                c_dot += _lane_2[14];
+                c_dot += _lane_2[15];
+                for (; d < _end_5; ++d) {
+                    float qv = (q)[d];
+                    float lo = (p_min)[(p)*64 + d];
+                    float hi = (p_max)[(p)*64 + d];
+                    float qlo = (qv * lo);
+                    float qhi = (qv * hi);
+                    lb_box += ((qv >= 0.0f) ? qlo : qhi);
+                    ub_box += ((qv >= 0.0f) ? qhi : qlo);
+                    c_dot += (qv * (p_mu)[(p)*64 + d]);
+                }
+            }
+            #elif defined(__AVX2__)
+            {
+                size_t d = 0;
+                __m256 _vacc_3 = _mm256_set1_ps(0);
+                __m256 _vacc_4 = _mm256_set1_ps(0);
+                __m256 _vacc_5 = _mm256_set1_ps(0);
+                const size_t _vn_9 = _end_5 & ~(size_t)7;
+                for (; d < _vn_9; d += 8) {
+                    __m256 _vqv_1 = _mm256_loadu_ps((q) + d);
+                    __m256 _vlo_1 = _mm256_loadu_ps((p_min + (p)*64) + d);
+                    __m256 _vhi_1 = _mm256_loadu_ps((p_max + (p)*64) + d);
+                    __m256 _vqlo_1 = _mm256_mul_ps(_vqv_1, _vlo_1);
+                    __m256 _vqhi_1 = _mm256_mul_ps(_vqv_1, _vhi_1);
+                    _vacc_3 = _mm256_add_ps(_vacc_3, _mm256_blendv_ps(_vqhi_1, _vqlo_1, _mm256_cmp_ps(_vqv_1, _mm256_set1_ps(0.0f), _CMP_GE_OQ)));
+                    _vacc_4 = _mm256_add_ps(_vacc_4, _mm256_blendv_ps(_vqlo_1, _vqhi_1, _mm256_cmp_ps(_vqv_1, _mm256_set1_ps(0.0f), _CMP_GE_OQ)));
+                    _vacc_5 = _mm256_add_ps(_vacc_5, _mm256_mul_ps(_vqv_1, _mm256_loadu_ps((p_mu + (p)*64) + d)));
+                }
+                float _lane_3[8];
+                _mm256_storeu_ps(_lane_3, _vacc_3);
+                lb_box += _lane_3[0];
+                lb_box += _lane_3[1];
+                lb_box += _lane_3[2];
+                lb_box += _lane_3[3];
+                lb_box += _lane_3[4];
+                lb_box += _lane_3[5];
+                lb_box += _lane_3[6];
+                lb_box += _lane_3[7];
+                float _lane_4[8];
+                _mm256_storeu_ps(_lane_4, _vacc_4);
+                ub_box += _lane_4[0];
+                ub_box += _lane_4[1];
+                ub_box += _lane_4[2];
+                ub_box += _lane_4[3];
+                ub_box += _lane_4[4];
+                ub_box += _lane_4[5];
+                ub_box += _lane_4[6];
+                ub_box += _lane_4[7];
+                float _lane_5[8];
+                _mm256_storeu_ps(_lane_5, _vacc_5);
+                c_dot += _lane_5[0];
+                c_dot += _lane_5[1];
+                c_dot += _lane_5[2];
+                c_dot += _lane_5[3];
+                c_dot += _lane_5[4];
+                c_dot += _lane_5[5];
+                c_dot += _lane_5[6];
+                c_dot += _lane_5[7];
+                for (; d < _end_5; ++d) {
+                    float qv = (q)[d];
+                    float lo = (p_min)[(p)*64 + d];
+                    float hi = (p_max)[(p)*64 + d];
+                    float qlo = (qv * lo);
+                    float qhi = (qv * hi);
+                    lb_box += ((qv >= 0.0f) ? qlo : qhi);
+                    ub_box += ((qv >= 0.0f) ? qhi : qlo);
+                    c_dot += (qv * (p_mu)[(p)*64 + d]);
+                }
+            }
+            #elif defined(__ARM_NEON)
+            {
+                size_t d = 0;
+                float32x4_t _vacc_6 = vdupq_n_f32(0);
+                float32x4_t _vacc_7 = vdupq_n_f32(0);
+                float32x4_t _vacc_8 = vdupq_n_f32(0);
+                const size_t _vn_10 = _end_5 & ~(size_t)3;
+                for (; d < _vn_10; d += 4) {
+                    float32x4_t _vqv_2 = vld1q_f32((q) + d);
+                    float32x4_t _vlo_2 = vld1q_f32((p_min + (p)*64) + d);
+                    float32x4_t _vhi_2 = vld1q_f32((p_max + (p)*64) + d);
+                    float32x4_t _vqlo_2 = vmulq_f32(_vqv_2, _vlo_2);
+                    float32x4_t _vqhi_2 = vmulq_f32(_vqv_2, _vhi_2);
+                    _vacc_6 = vaddq_f32(_vacc_6, vbslq_f32(vcgeq_f32(_vqv_2, vdupq_n_f32(0.0f)), _vqlo_2, _vqhi_2));
+                    _vacc_7 = vaddq_f32(_vacc_7, vbslq_f32(vcgeq_f32(_vqv_2, vdupq_n_f32(0.0f)), _vqhi_2, _vqlo_2));
+                    _vacc_8 = vaddq_f32(_vacc_8, vmulq_f32(_vqv_2, vld1q_f32((p_mu + (p)*64) + d)));
+                }
+                float _lane_6[4];
+                vst1q_f32(_lane_6, _vacc_6);
+                lb_box += _lane_6[0];
+                lb_box += _lane_6[1];
+                lb_box += _lane_6[2];
+                lb_box += _lane_6[3];
+                float _lane_7[4];
+                vst1q_f32(_lane_7, _vacc_7);
+                ub_box += _lane_7[0];
+                ub_box += _lane_7[1];
+                ub_box += _lane_7[2];
+                ub_box += _lane_7[3];
+                float _lane_8[4];
+                vst1q_f32(_lane_8, _vacc_8);
+                c_dot += _lane_8[0];
+                c_dot += _lane_8[1];
+                c_dot += _lane_8[2];
+                c_dot += _lane_8[3];
+                for (; d < _end_5; ++d) {
+                    float qv = (q)[d];
+                    float lo = (p_min)[(p)*64 + d];
+                    float hi = (p_max)[(p)*64 + d];
+                    float qlo = (qv * lo);
+                    float qhi = (qv * hi);
+                    lb_box += ((qv >= 0.0f) ? qlo : qhi);
+                    ub_box += ((qv >= 0.0f) ? qhi : qlo);
+                    c_dot += (qv * (p_mu)[(p)*64 + d]);
+                }
+            }
+            #else
+            for (size_t d = 0; d < _end_5; ++d) {
                 float qv = (q)[d];
                 float lo = (p_min)[(p)*64 + d];
                 float hi = (p_max)[(p)*64 + d];
@@ -267,6 +454,7 @@ XL_EXPORT void xl_xl_v15_photon_dual_bounds(float *restrict out_lb, float *restr
                 ub_box += ((qv >= 0.0f) ? qhi : qlo);
                 c_dot += (qv * (p_mu)[(p)*64 + d]);
             }
+            #endif
             float qr = (qnorm * (p_rad)[p]);
             float lb_ball = (c_dot - qr);
             float ub_ball = (c_dot + qr);
