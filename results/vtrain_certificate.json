@@ -1,0 +1,349 @@
+{
+  "engine": "XENO-VTRAIN",
+  "timestamp_utc": "2026-12-21T22:55:30Z",
+  "has_avx512f": true,
+  "all_6_certificates_pass": true,
+  "speedups": {
+    "lie_ssm_s3_45ep": {
+      "numpy_ms": 81911.04,
+      "numpy_ood_l64_pct": 98.44,
+      "c99_1t_ms": 140.28,
+      "c99_4t_omp_ms": 50.58,
+      "wasm_ms": 350.44,
+      "speedup_c1_vs_numpy": 583.9,
+      "speedup_c4_vs_numpy": 1619.6,
+      "speedup_c4_vs_c1": 2.77
+    },
+    "ternlog_net_450ep": {
+      "numpy_ms": 164.06,
+      "c99_1t_ms": 1.37,
+      "wasm_ms": 4,
+      "speedup_c1_vs_numpy": 119.5,
+      "c99_heldout_pct": 100.0,
+      "c99_imm8": [
+        "0xE8",
+        "0x96"
+      ]
+    },
+    "tinylm_avx512_140ep": {
+      "params": 23112,
+      "c99_1t_ms": 4747.09,
+      "c99_4t_omp_ms": 1496.95,
+      "speedup_4t_vs_1t": 3.17,
+      "tokens_per_sec_4t": 97264.5,
+      "initial_loss": 4.7469,
+      "final_loss": 0.0137,
+      "generated_sample": "XENO BF16 lossless codec: memcmp == 0 on ons o",
+      "xbt1_compression": {
+        "raw_fp32_bytes": 92448,
+        "raw_bf16_bytes": 46224,
+        "xbt1_bytes": 34734,
+        "ratio_vs_bf16": 0.7514278296988577,
+        "ratio_vs_fp32": 0.37571391484942884,
+        "savings_vs_bf16_pct": 24.85721703011423,
+        "savings_vs_fp32_pct": 62.428608515057114
+      },
+      "xbt1_memcmp_zero": true
+    }
+  },
+  "certificates": {
+    "1_determinism_1t_eq_4t": {
+      "pass": true,
+      "lie_1t_sha256": "ffda47f1d0bb0d0b247d9a526e972a19eff1be83d24105877c937f68a1fece51",
+      "lie_4t_sha256": "ffda47f1d0bb0d0b247d9a526e972a19eff1be83d24105877c937f68a1fece51",
+      "lie_exact_match": true,
+      "tinylm_1t_sha256": "43ca8fdc223895b83bcbf685d5ffece96ac37686f7432352d42feddd7f8622c4",
+      "tinylm_4t_sha256": "43ca8fdc223895b83bcbf685d5ffece96ac37686f7432352d42feddd7f8622c4",
+      "tinylm_exact_match": true
+    },
+    "2_freivalds_sdc_audit": {
+      "pass": true,
+      "gemm_sweeps": [
+        {
+          "size": "128x128",
+          "trials": 100,
+          "probes": 4,
+          "clean_passed": 100,
+          "faults_caught": 100,
+          "false_positives": 0,
+          "gemm_ms": 0.3469,
+          "verify_ms": 0.0278,
+          "overhead_pct": 8.02,
+          "max_clean_rel_err": 5.334729280548345e-07
+        },
+        {
+          "size": "256x256",
+          "trials": 100,
+          "probes": 4,
+          "clean_passed": 100,
+          "faults_caught": 100,
+          "false_positives": 0,
+          "gemm_ms": 2.477,
+          "verify_ms": 0.1116,
+          "overhead_pct": 4.51,
+          "max_clean_rel_err": 5.545193175748864e-07
+        },
+        {
+          "size": "512x512",
+          "trials": 100,
+          "probes": 4,
+          "clean_passed": 100,
+          "faults_caught": 100,
+          "false_positives": 0,
+          "gemm_ms": 22.5613,
+          "verify_ms": 0.6289,
+          "overhead_pct": 2.79,
+          "max_clean_rel_err": 7.182208605627238e-07
+        }
+      ],
+      "lie_checks_passed": 45,
+      "tinylm_checks_passed": 116
+    },
+    "3_so3_isometry_and_ood": {
+      "pass": true,
+      "max_fwd_isometry_err": 1.1546319456101628e-14,
+      "max_bwd_isometry_err": 5.329070518200751e-15,
+      "id_acc_pct": 100.0,
+      "ood_l64_acc_pct": 100.0
+    },
+    "4_mid_training_lazarus_chaos": {
+      "pass": true,
+      "lie_corrupt_unprotected_ood_pct": 100.0,
+      "lie_corrupt_loss": 0.00018253267303860614,
+      "lie_healed_matches_clean_sha256": true,
+      "lie_healed_ood_pct": 100.0,
+      "tinylm_corrupt_nan_detected": false,
+      "tinylm_corrupt_loss": 0.0138,
+      "tinylm_healed_matches_clean_sha256": true,
+      "tinylm_healed_loss": 0.0137
+    },
+    "5_post_training_bernstein_hull": {
+      "pass": true,
+      "containment_soundness_pct": 100.0
+    },
+    "6_wasm_zero_import_live_training": {
+      "pass": true,
+      "wasm": {
+        "bytes": 36518,
+        "imports": 0,
+        "lie_clean_ms": 350.44,
+        "lie_id_acc_pct": 100,
+        "lie_ood_l64_acc_pct": 96.88,
+        "lie_ood_l128_acc_pct": 82.81,
+        "lie_fwd_iso_err": 7.993605777301127e-15,
+        "lie_bwd_iso_err": 5.329070518200751e-15,
+        "lie_clean_crc32c": "0xb4379f7e",
+        "lie_corrupt_crc32c": "0x9281de04",
+        "lie_corrupt_ood_l64_pct": 96.88,
+        "lie_healed_crc32c": "0xb4379f7e",
+        "lie_healed_matches_clean_exact": true,
+        "lie_healed_flag": true,
+        "ternlog_ms": 4,
+        "ternlog_heldout_pct": 100,
+        "ternlog_imm8": [
+          "0xE8",
+          "0x96"
+        ],
+        "ternlog_exact_gates": true,
+        "freivalds_clean_ok": true,
+        "freivalds_fault_caught": true
+      }
+    }
+  },
+  "runs": {
+    "lie_1t": {
+      "threads": 1,
+      "param_count": 162,
+      "sha256": "ffda47f1d0bb0d0b247d9a526e972a19eff1be83d24105877c937f68a1fece51",
+      "elapsed_ms": 140.27972000092268,
+      "final_loss": 0.00018253267290840947,
+      "id_acc_pct": 100.0,
+      "ood_l64_acc_pct": 100.0,
+      "max_fwd_isometry_err": 1.1546319456101628e-14,
+      "max_bwd_isometry_err": 5.329070518200751e-15,
+      "freivalds_passed": 45,
+      "freivalds_failed": 0,
+      "lazarus_injected": 0,
+      "lazarus_healed": 0,
+      "final_crc32c": "0x1ec8dfb6"
+    },
+    "lie_4t": {
+      "threads": 4,
+      "param_count": 162,
+      "sha256": "ffda47f1d0bb0d0b247d9a526e972a19eff1be83d24105877c937f68a1fece51",
+      "elapsed_ms": 50.57601099833846,
+      "final_loss": 0.00018253267290840947,
+      "id_acc_pct": 100.0,
+      "ood_l64_acc_pct": 100.0,
+      "max_fwd_isometry_err": 1.1546319456101628e-14,
+      "max_bwd_isometry_err": 5.329070518200751e-15,
+      "freivalds_passed": 45,
+      "freivalds_failed": 0,
+      "lazarus_injected": 0,
+      "lazarus_healed": 0,
+      "final_crc32c": "0x1ec8dfb6"
+    },
+    "lie_corrupt": {
+      "threads": 4,
+      "param_count": 162,
+      "sha256": "9dbeae276edc21e6aae248cfb8257b6f28fd5f4081398236859d50c14e770a6a",
+      "elapsed_ms": 57.0246769990772,
+      "final_loss": 0.00018253267303860614,
+      "id_acc_pct": 100.0,
+      "ood_l64_acc_pct": 100.0,
+      "max_fwd_isometry_err": 1.3322676295501878e-14,
+      "max_bwd_isometry_err": 5.329070518200751e-15,
+      "freivalds_passed": 45,
+      "freivalds_failed": 0,
+      "lazarus_injected": 1,
+      "lazarus_healed": 0,
+      "final_crc32c": "0xb2e6eeaf"
+    },
+    "lie_healed": {
+      "threads": 4,
+      "param_count": 162,
+      "sha256": "ffda47f1d0bb0d0b247d9a526e972a19eff1be83d24105877c937f68a1fece51",
+      "elapsed_ms": 66.55346699990332,
+      "final_loss": 0.00018253267290840947,
+      "id_acc_pct": 100.0,
+      "ood_l64_acc_pct": 100.0,
+      "max_fwd_isometry_err": 1.1546319456101628e-14,
+      "max_bwd_isometry_err": 5.329070518200751e-15,
+      "freivalds_passed": 45,
+      "freivalds_failed": 0,
+      "lazarus_injected": 1,
+      "lazarus_healed": 1,
+      "final_crc32c": "0x1ec8dfb6"
+    },
+    "ternlog_c": {
+      "elapsed_ms": 1.3725319989025593,
+      "final_loss": 1.0000000494736458e-07,
+      "train_acc_pct": 100.0,
+      "heldout_acc_pct": 100.0,
+      "imm8": [
+        "0xE8",
+        "0x96"
+      ]
+    },
+    "tinylm_1t": {
+      "threads": 1,
+      "param_count": 23112,
+      "vocab_size": 72,
+      "n_windows": 26,
+      "seq_len": 40,
+      "sha256": "43ca8fdc223895b83bcbf685d5ffece96ac37686f7432352d42feddd7f8622c4",
+      "elapsed_ms": 4747.0887040011585,
+      "initial_loss": 4.7469,
+      "final_loss": 0.0137,
+      "tokens_per_sec": 30671.4,
+      "total_tokens": 145600,
+      "freivalds_passed": 116,
+      "freivalds_failed": 0,
+      "lazarus_injected": 0,
+      "lazarus_healed": 0,
+      "nan_detected": false,
+      "final_crc32c": "0xe21c691e",
+      "generated_sample": "XENO BF16 lossless codec: memcmp == 0 on ons o",
+      "xbt1_compression": {
+        "raw_fp32_bytes": 92448,
+        "raw_bf16_bytes": 46224,
+        "xbt1_bytes": 34734,
+        "ratio_vs_bf16": 0.7514278296988577,
+        "ratio_vs_fp32": 0.37571391484942884,
+        "savings_vs_bf16_pct": 24.85721703011423,
+        "savings_vs_fp32_pct": 62.428608515057114
+      },
+      "xbt1_memcmp_zero": true
+    },
+    "tinylm_4t": {
+      "threads": 4,
+      "param_count": 23112,
+      "vocab_size": 72,
+      "n_windows": 26,
+      "seq_len": 40,
+      "sha256": "43ca8fdc223895b83bcbf685d5ffece96ac37686f7432352d42feddd7f8622c4",
+      "elapsed_ms": 1496.9493209999055,
+      "initial_loss": 4.7469,
+      "final_loss": 0.0137,
+      "tokens_per_sec": 97264.5,
+      "total_tokens": 145600,
+      "freivalds_passed": 116,
+      "freivalds_failed": 0,
+      "lazarus_injected": 0,
+      "lazarus_healed": 0,
+      "nan_detected": false,
+      "final_crc32c": "0xe21c691e",
+      "generated_sample": "XENO BF16 lossless codec: memcmp == 0 on ons o",
+      "xbt1_compression": {
+        "raw_fp32_bytes": 92448,
+        "raw_bf16_bytes": 46224,
+        "xbt1_bytes": 34734,
+        "ratio_vs_bf16": 0.7514278296988577,
+        "ratio_vs_fp32": 0.37571391484942884,
+        "savings_vs_bf16_pct": 24.85721703011423,
+        "savings_vs_fp32_pct": 62.428608515057114
+      },
+      "xbt1_memcmp_zero": true
+    },
+    "tinylm_corrupt": {
+      "threads": 4,
+      "param_count": 23112,
+      "vocab_size": 72,
+      "n_windows": 26,
+      "seq_len": 40,
+      "sha256": "8db4541a5dae15c00011345a2ac2f7204ae3254d4a3164825040fa3c03f43c16",
+      "elapsed_ms": 1716.6307210009545,
+      "initial_loss": 4.7469,
+      "final_loss": 0.0138,
+      "tokens_per_sec": 84817.3,
+      "total_tokens": 145600,
+      "freivalds_passed": 116,
+      "freivalds_failed": 0,
+      "lazarus_injected": 1,
+      "lazarus_healed": 0,
+      "nan_detected": false,
+      "final_crc32c": "0xffc033de",
+      "generated_sample": "XENO BF16 lossless codec: memcmp == 0 on onler",
+      "xbt1_compression": {
+        "raw_fp32_bytes": 92448,
+        "raw_bf16_bytes": 46224,
+        "xbt1_bytes": 34739,
+        "ratio_vs_bf16": 0.7515359986154379,
+        "ratio_vs_fp32": 0.3757679993077189,
+        "savings_vs_bf16_pct": 24.846400138456215,
+        "savings_vs_fp32_pct": 62.4232000692281
+      },
+      "xbt1_memcmp_zero": true
+    },
+    "tinylm_healed": {
+      "threads": 4,
+      "param_count": 23112,
+      "vocab_size": 72,
+      "n_windows": 26,
+      "seq_len": 40,
+      "sha256": "43ca8fdc223895b83bcbf685d5ffece96ac37686f7432352d42feddd7f8622c4",
+      "elapsed_ms": 1585.962504999712,
+      "initial_loss": 4.7469,
+      "final_loss": 0.0137,
+      "tokens_per_sec": 91805.4,
+      "total_tokens": 145600,
+      "freivalds_passed": 116,
+      "freivalds_failed": 0,
+      "lazarus_injected": 1,
+      "lazarus_healed": 1,
+      "nan_detected": false,
+      "final_crc32c": "0xe21c691e",
+      "generated_sample": "XENO BF16 lossless codec: memcmp == 0 on ons o",
+      "xbt1_compression": {
+        "raw_fp32_bytes": 92448,
+        "raw_bf16_bytes": 46224,
+        "xbt1_bytes": 34734,
+        "ratio_vs_bf16": 0.7514278296988577,
+        "ratio_vs_fp32": 0.37571391484942884,
+        "savings_vs_bf16_pct": 24.85721703011423,
+        "savings_vs_fp32_pct": 62.428608515057114
+      },
+      "xbt1_memcmp_zero": true
+    }
+  }
+}

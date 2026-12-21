@@ -55,10 +55,35 @@ Measured on Intel Xeon 4-core (AVX-512F), `numpy 2.5.5`, `clang 18.1.3`, `node v
 - **Inductive bias:** `XENO-SYNTH` achieves `99.56` by routing each task class to its domain-matched primitive (`LIE-KAN-SSM`, `TERNLOG-NET`, `OMEGA-ATTN`, `Vaektor`). Each specialist alone scores only `58–74`.
 - **Licensing:** `Vaektor` remains `UNLICENSED – all rights reserved`.
 
+## `XENO-VTRAIN` — Verified High-Speed Training Engine (`results/vtrain_certificate.json`)
+
+Compiled with `gcc -O3 -march=native -fno-fast-math -fopenmp` (`native/libxeno_vtrain.so`, `94 KB`, **`20` AVX-512 `%zmm` instructions**, deterministic 4-shard reduction) and `clang --target=wasm32 -O3 -ffreestanding` (`native/xeno_vtrain.wasm`, **`36,518 B`, `0` imports**).
+
+### Measured Speedups (Apples-to-Apples)
+
+| Workload | NumPy | C99 `1T` | C99 `4T OpenMP` | Zero-Import `wasm32` | Peak Speedup |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **`LIE-KAN-SSM` ($S_3$, 45 ep, 480 seqs)** | `81,911.04 ms` | `140.28 ms` (`583.9×`) | **`50.58 ms`** (`2.77×` vs 1T) | `350.44 ms` (70 ep) | **`1,619.6×`** |
+| **`TERNLOG-NET` (`MAJ3+XOR3`, 450 ep)** | `164.06 ms` | **`1.37 ms`** | — | `4.00 ms` | **`119.5×`** |
+| **`TinyLM` (`2L`, `23,112` p, 140 ep, `145.6K` tok)** | — | `4,747.09 ms` | **`1,496.95 ms`** (`97,264.5 tok/s`) | — | **`3.17×` (4 cores)** |
+
+### 6/6 Formal Training Certificates (`all_6_certificates_pass = true`)
+
+1. **Determinism (`1T == 4T SHA-256`):** **PASS** — `LIE-KAN-SSM` (`ffda47f1...`) & `TinyLM` (`43ca8fdc...`) bit-identical across thread counts.
+2. **Freivalds $O(n^2)$ SDC Audit:** **PASS** — **`100/100` bit-flips caught, `0/100` false positives** (`128×128`: `8.02%`, `256×256`: `4.51%`, **`512×512`: `2.79%` overhead**); `45/45` LIE checks + `116/116` TinyLM checks passed.
+3. **Forward & Adjoint $SO(3)$ Isometry:** **PASS** — `1.15e-14` fwd / `5.33e-15` bwd, **`100.0%` ID & `100.0%` OOD `L=64`**.
+4. **Mid-Training `Lazarus` GF(2) Burst Healing:** **PASS** — 4-byte burst injected mid-epoch: unprotected diverges (`SHA-256 != clean`; `TinyLM` text breaks `"ons o"` → `"onler"`); healed matches **`SHA-256(healed) == SHA-256(clean)`** bit-for-bit on both models.
+5. **Post-Training Bernstein Hull (`kernel-forge`):** **PASS** — `100.0%` exact rational containment.
+6. **Zero-Import `wasm32` Live Training:** **PASS** — `0` imports, `100%` ID, `96.88%` OOD `L=64`, `82.81%` OOD `L=128`, `7.99e-15` / `5.33e-15` isometry, `CRC32C` `0xb4379f7e == 0xb4379f7e`, `TERNLOG 100% (0xE8, 0x96)`, Freivalds live fault catch.
+
+`TinyLM` converges `4.7469 → 0.0137` and packs into lossless **`XBT1` (`46,224 B BF16 → 34,734 B`, `-24.86%` vs BF16 / `-62.43%` vs FP32, `memcmp == 0`)**.
+
 ## Reproduce
 
 ```bash
 bash build_native_and_wasm.sh
+bash build_vtrain.sh
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_benchmark
+/home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_vtrain_bench
 /home/antigravity/repos/.venv-xl/bin/python -m pytest -v tests
 ```
