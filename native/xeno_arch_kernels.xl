@@ -1,0 +1,78 @@
+// xeno_arch_kernels.xl — Silicon-native AI kernels in XL (xeno-lang v1.4.2)
+// Compiled by xlc.py -> C99 -> both native x86-64 AVX-512 & zero-import freestanding wasm32.
+
+const KAN_SEGMENTS: usize = 8
+const KAN_BATCH: usize = 32
+const TL_WORDS: usize = 64
+
+// Piecewise-cubic Horner KAN evaluation over 8 uniform segments on [lo, lo + 8 / inv_step].
+// Matches xeno-lang/lib/kan.xl SoA layout: p(t) = ((c3*t + c2)*t + c1)*t + c0, t in [0, 1].
+@export
+fn kan_cubic_eval_f32(
+  out: f32[KAN_BATCH],
+  x: f32[KAN_BATCH],
+  c0: f32[KAN_SEGMENTS],
+  c1: f32[KAN_SEGMENTS],
+  c2: f32[KAN_SEGMENTS],
+  c3: f32[KAN_SEGMENTS],
+  lo: f32,
+  inv_step: f32
+) -> void {
+  for i in 0..KAN_BATCH {
+    let pos: f32 = clamp((x[i] - lo) * inv_step, 0.0, 7.9999)
+    let seg: usize = usize(pos)
+    let s: usize = seg < 8 ? seg : 7
+    let t: f32 = pos - f32(s)
+    out[i] = ((c3[s] * t + c2[s]) * t + c1[s]) * t + c0[s]
+  }
+}
+
+// Bit-sliced 3-input Boolean logic layer (32 parallel samples per u32 word).
+// imm8 uses Intel vpternlogd / PTX lop3.b32 bit indexing: m = 4*a + 2*b + c.
+@export
+fn ternlog_layer_u32(
+  out: u32[TL_WORDS],
+  a: u32[TL_WORDS],
+  b: u32[TL_WORDS],
+  c: u32[TL_WORDS],
+  imm8: u32
+) -> void {
+  for i in 0..TL_WORDS {
+    out[i] = ternlog_u32(a[i], b[i], c[i], imm8)
+  }
+}
+
+// Exact 3D SO(3) Rodrigues rotation y = exp([omega]_x) * v with small-angle Taylor branch.
+@export
+fn block_so3_rodrigues_f32(
+  out: f32[3],
+  omega: f32[3],
+  v: f32[3]
+) -> void {
+  let wx: f32 = omega[0]
+  let wy: f32 = omega[1]
+  let wz: f32 = omega[2]
+  let vx: f32 = v[0]
+  let vy: f32 = v[1]
+  let vz: f32 = v[2]
+
+  let th2: f32 = wx * wx + wy * wy + wz * wz
+  let th: f32 = sqrt(th2)
+
+  let a: f32 = th < 0.001 ? (1.0 - th2 / 6.0 + (th2 * th2) / 120.0) : (sin(th) / th)
+  let b: f32 = th < 0.001 ? (0.5 - th2 / 24.0 + (th2 * th2) / 720.0) : ((1.0 - cos(th)) / th2)
+
+  // k1 = omega x v
+  let k1x: f32 = wy * vz - wz * vy
+  let k1y: f32 = wz * vx - wx * vz
+  let k1z: f32 = wx * vy - wy * vx
+
+  // k2 = omega x k1
+  let k2x: f32 = wy * k1z - wz * k1y
+  let k2y: f32 = wz * k1x - wx * k1z
+  let k2z: f32 = wx * k1y - wy * k1x
+
+  out[0] = vx + a * k1x + b * k2x
+  out[1] = vy + a * k1y + b * k2y
+  out[2] = vz + a * k1z + b * k2z
+}
