@@ -1,0 +1,4 @@
+{
+  "allow_avx512": true,
+  "allow_binaries": ["native/lib*.so", "native/*.o"]
+}
