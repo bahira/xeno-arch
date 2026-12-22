@@ -91,7 +91,7 @@ jobs:
         run: |
           if grep -qw avx512f /proc/cpuinfo; then
             echo "AVX-512F detected — running full pytest suite"
-            pytest -q tests
+            python -m pytest -q tests
           else
             echo "::notice::Runner lacks AVX-512F; skipping native AVX-512 .so pytest execution to avoid SIGILL"
           fi
