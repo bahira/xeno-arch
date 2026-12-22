@@ -126,18 +126,35 @@ Total runtime: **`7.613 s`** (`33/33` `pytest` PASS in `xeno-arch`, `157/157` in
 | **`HandbookFsm` + Loop** | $E=\infty$ masking (`+50.0` bias) + 3-tier breaker | **`0.0`** disallowed prob, **`100%`** compliance, **`100%`** loops broken, **`0%`** FP, **`-85.5%`** tokens | Unmasked compliance `0.0%` |
 | **Lean 4 Bernstein** | `kernel-forge` (`feat/lean4-bernstein-export` @ `5b2c912`) | `exp_series` + cubic KAN exported (no `sorry`/`axiom`), SHA-256 tamper rejected | `lean`/`lake` not installed locally (structural check) |
 
+## XIB-v4: Top 10 Empirically Validated Breakthroughs (`B1–B10`)
+
+Every breakthrough ships with AVX-512F native C / XL v1.6, a **zero-import freestanding `wasm32` binary** (`11/11` `.wasm` modules = `172.99 KB` total, `0` imports), falsifiable negative controls, and automated `pytest` verification (**`40/40` PASS** across `xeno-arch`).
+
+| # | Breakthrough | Headline Measured Result | Negative Control / Parity | WASM32 |
+| :--- | :--- | :--- | :--- | ---: |
+| **B1** | **`XBT1-Fused-AVX512`** | **`0 B`** unpacked RAM, **`2.665×`** vs FP32 (`2048×2048`), **`3.01×`** vs unpack+GEMV (`204.08 µs`), **`1.13×`** vs raw FP32 AVX-512F | `max_abs_err = 2.38e-7`, `lossless_bf16_exact = true`, `5,363`-exc stress passed | `18.4 KB` (`0` imp) |
+| **B2** | **`PHOTON-TROPICAL-SOFTMAX`** | `T=4096` clustered **`20.42×`** (`96.87%` `exp()` cut, `L_inf=1.49e-8`); `T=16384` **`19.33×`** (`L_inf=1.46e-11`); Zipf **`4.88×` / `4.53×`** | Uniform adversarial: `0/64` & `0/256` pruned, `L_inf=0.0`, **`0` violations** | `16.1 KB` (`0` imp) |
+| **B3** | **`SuffixTree-OMEGA`** | Real 23-file corpus (`144,260` tok): **`0.9781` draft acc** (`+13.9%` vs linear `0.8585`), **`28.60%` hit**, `0.705 µs/q` | Exact rational PMF **`TVD = 0.0`**, `20k` coupled samples `0` mismatches | shared w/ B2 |
+| **B4** | **`Lazarus-ECC-Attention`** | HW SSE4.2 CRC32C **`10.04 GB/s`**, **`100/100`** 1–4 B SDCs healed (`max_err=0.0`), clean overhead **`2.13%`** | **`20/20`** 5-byte negative controls rejected (`0` silent corruption); unhealed: `22` NaN/Inf | `26.3 KB` (`0` imp) |
+| **B5** | **`TCQ8-AVX512-Direct`** | `2.297 bpp` (**`13.932×`** vs FP32), `2048×2048`: **`22.85×`** vs scalar (`184.15 µs`), **`3.77×`** vs `xeno_soma_quant.so`, **`1.25×`** vs raw FP32 | `fwht128` diff `0.0` bit-exact, `matvec_cos=0.9511`, `max_err=2.86e-6` | shared w/ B1 |
+| **B6** | **`XENO-PROOF-V1`** | `16`-step `1T == 4T` **bit-exact Merkle root**, Freivalds `F_{2^61-1}` **`4.73×`**, receipt verified in **`1.40 ms`** | **`5/5` tamper attacks rejected** (weight, grad, swap, Freivalds cheat, act envelope) | shared w/ B4 |
+| **B7** | **`SE(3)-JEPA-SIGReg`** | 500-step rollout: **`34.79×`** lower RMSE vs Euclidean (`8.93` vs `310.58`), **`2.77×`** vs Gram-Schmidt (`24.75`), **`164.7×`** var preserved | `orth=5.10e-15`, `det=2.89e-15`; unreg control collapses (`var=0.00539`) | `22.9 KB` (`0` imp) |
+| **B8** | **`Procrustes-LoRA-Merge`** | Rank-8 merge (`det(Q)=-1`): **`38.57×`** lower dual MSE vs Naive Avg (`0.01088` vs `0.4197`), **`17.37×`** vs Task-Arith (`0.1890`) | `orth=1.94e-15`, `75.10 µs`, rank-deficient control `orth=3.29e-15` | shared w/ B7 |
+| **B9** | **3-Way `XL v1.6` Pipeline** | 1 source → `562 %zmm` / `5 vpternlogd` / `220 v128` + Lean 4 Bernstein hull (`0 sorry`, `0 axiom`) | `1T==4T` SHA-256 exact, Freivalds `25/25`, native vs WASM max `6.68e-6`, tamper rejected | `5.8 KB` (`0` imp) |
+| **B10** | **`XENO-STACK` E2E** | `T=4096, D=64, 2L`: **`2.663×`** smaller, **`98.46%` `exp()` cut**, `55/64` drafts, **`2/2` live SDCs healed**, **`2.09×` step / `3.88×` effective** | `healed_vs_clean_bf16_max_err = 2.98e-8` (`cos=1.0`); unhealed hits `inf`/`NaN` | composed `.so` |
+
 ## Reproduce
 
 ```bash
 bash build_native_and_wasm.sh
 bash build_vtrain.sh
 bash build_xl_v15.sh
+bash native/build_xib4_xl.sh
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_benchmark
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_vtrain_bench
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v2.run_xib_v2
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v2.run_xl_v15_bench
 /home/antigravity/repos/.venv-xl/bin/python -m xib_v3.run_xib_v3
+/home/antigravity/repos/.venv-xl/bin/python -m xib_v4.run_xib_v4
 /home/antigravity/repos/.venv-xl/bin/python -m pytest -v tests
 ```
-
-

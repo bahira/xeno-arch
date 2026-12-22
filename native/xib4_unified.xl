@@ -1,0 +1,113 @@
+// xib4_unified.xl — Single-source XL v1.6 module for B9 3-Way Verified Pipeline:
+//   1. Native x86-64 AVX-512F/DQ/BW/VL + FMA + deterministic OpenMP (libxib4_xl_avx512.so)
+//   2. Zero-import freestanding WASM32 SIMD128 (xib4_xl_simd128.wasm)
+//   3. Exact-rational Lean 4 Bernstein hull certificate (results/lean4/xib4_gelu_hull.lean)
+
+const TL_N: usize = 4096
+const GELU_N: usize = 4096
+const GEMV_M: usize = 128
+const GEMV_K: usize = 128
+const MM_M: usize = 64
+const MM_K: usize = 64
+const MM_N: usize = 64
+const DUAL_P: usize = 1024
+const DUAL_D: usize = 64
+
+// 1. @spear_fast zero-transcendental quintic GELU (16-lane AVX-512F FMA / WASM v128)
+@spear_fast
+@export
+fn gelu_spear_vec(out: f32[GELU_N], x: f32[GELU_N]) -> void {
+  for i in 0..GELU_N {
+    out[i] = gelu_fast(x[i])
+  }
+}
+
+// 2. Direct vpternlogd 3-input boolean truth-table mixing circuit
+@export
+fn ternlog_mix(
+  out: u32[TL_N],
+  a: u32[TL_N],
+  b: u32[TL_N],
+  c: u32[TL_N]
+) -> void {
+  for i in 0..TL_N {
+    let maj: u32 = ternlog_u32(a[i], b[i], c[i], 0xE8)
+    let par: u32 = ternlog_u32(a[i], b[i], c[i], 0x96)
+    let mix: u32 = ternlog_u32(maj, par, ~a[i], 0x6E)
+    out[i] = ternlog_u32(mix, b[i], c[i], 0x96)
+  }
+}
+
+// 3. @parallel_det(4) deterministic GEMV (128x128) — bit-exact 1T == 4T
+@parallel_det(4)
+@export
+fn det_gemv(
+  y: f32[GEMV_M],
+  W: f32[GEMV_M][GEMV_K],
+  x: f32[GEMV_K]
+) -> void {
+  for i in 0..GEMV_M {
+    let acc: f32 = 0.0
+    for k in 0..GEMV_K {
+      acc += W[i, k] * x[k]
+    }
+    y[i] = acc
+  }
+}
+
+// 4. @parallel_det(4) + @verify_freivalds deterministic verified GEMM (64x64)
+@parallel_det(4)
+@verify_freivalds
+@export
+fn det_gemm_verified(
+  C: f32[MM_M][MM_N],
+  A: f32[MM_M][MM_K],
+  B: f32[MM_K][MM_N]
+) -> void {
+  for i in 0..MM_M {
+    for j in 0..MM_N {
+      C[i, j] = 0.0
+    }
+    for k in 0..MM_K {
+      let aik: f32 = A[i, k]
+      for j in 0..MM_N {
+        C[i, j] += aik * B[k, j]
+      }
+    }
+  }
+}
+
+// 5. @parallel_det(4) dual AABB ∩ Ball envelope bound (XL v1.6 ternary + multi-sum)
+@parallel_det(4)
+@export
+fn dual_envelope_bound(
+  out_lb: f32[DUAL_P],
+  out_ub: f32[DUAL_P],
+  q: f32[DUAL_D],
+  p_min: f32[DUAL_P][DUAL_D],
+  p_max: f32[DUAL_P][DUAL_D],
+  p_mu: f32[DUAL_P][DUAL_D],
+  p_rad: f32[DUAL_P],
+  qnorm: f32
+) -> void {
+  for p in 0..DUAL_P {
+    let lb_box: f32 = 0.0
+    let ub_box: f32 = 0.0
+    let c_dot: f32 = 0.0
+    for d in 0..DUAL_D {
+      let qv: f32 = q[d]
+      let lo: f32 = p_min[p, d]
+      let hi: f32 = p_max[p, d]
+      let qlo: f32 = qv * lo
+      let qhi: f32 = qv * hi
+      lb_box += qv >= 0.0 ? qlo : qhi
+      ub_box += qv >= 0.0 ? qhi : qlo
+      c_dot += qv * p_mu[p, d]
+    }
+    let qr: f32 = qnorm * p_rad[p]
+    let lb_ball: f32 = c_dot - qr
+    let ub_ball: f32 = c_dot + qr
+    out_lb[p] = lb_ball > lb_box ? lb_ball : lb_box
+    out_ub[p] = ub_ball < ub_box ? ub_ball : ub_box
+  }
+}
