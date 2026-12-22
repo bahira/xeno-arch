@@ -29,8 +29,8 @@ ROOT = Path(__file__).resolve().parent.parent
 NATIVE = ROOT / "native"
 RESULTS = ROOT / "results"
 LEAN_DIR = RESULTS / "lean4"
-KERNEL_FORGE_ROOT = Path("/home/antigravity/repos/kernel-forge")
-XLC_PATH = Path("/home/antigravity/repos/xeno-lang/xlc.py")
+KERNEL_FORGE_ROOT = ROOT.parent / "kernel-forge"
+XLC_PATH = ROOT.parent / "xeno-lang" / "xlc.py"
 
 if str(KERNEL_FORGE_ROOT) not in sys.path:
     sys.path.insert(0, str(KERNEL_FORGE_ROOT))
@@ -576,7 +576,7 @@ def run_b9() -> dict[str, Any]:
 def _tokenize_corpus_for_b10() -> np.ndarray:
     """Build deterministic integer token IDs from local repo source files for B3 drafting."""
     src_paths = [
-        Path("/home/antigravity/repos/xeno-lang/xlc.py"),
+        XLC_PATH,
         NATIVE / "xib4_unified.xl",
     ]
     text = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in src_paths if p.exists())

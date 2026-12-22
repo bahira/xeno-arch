@@ -391,7 +391,7 @@ def main() -> None:
             "all_det_1t_eq_4t": all(det_exact.values()),
         }
 
-        sys.path.insert(0, "/home/antigravity/repos/xeno-lang")
+        sys.path.insert(0, str(ROOT.parent / "xeno-lang"))
         import xlc as _xlc
         payload = {
             "xlc_version": _xlc.__version__,

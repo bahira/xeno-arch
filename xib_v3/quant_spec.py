@@ -21,7 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 NATIVE_DIR = REPO_ROOT / "native"
 SO_PATH = NATIVE_DIR / "libxeno_soma_quant.so"
 WASM_PATH = NATIVE_DIR / "xeno_soma_quant.wasm"
-XLC_PATH = Path("/home/antigravity/repos/xeno-lang/xlc.py")
+XLC_PATH = REPO_ROOT.parent / "xeno-lang" / "xlc.py"
 XL_BENCH_PATH = NATIVE_DIR / "xl_v15_bench.xl"
 
 _TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\d+|\n|\s+|[^\sA-Za-z0-9_]")

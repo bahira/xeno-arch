@@ -12,9 +12,56 @@ jobs:
   verify:
     name: WASM / Lean 4 / XIB-v4 Verification
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: xeno-arch
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          path: xeno-arch
+
+      - name: Checkout sibling bahira/kernel-forge
+        uses: actions/checkout@v4
+        with:
+          repository: bahira/kernel-forge
+          path: kernel-forge
+          fetch-depth: 1
+
+      - name: Checkout sibling bahira/omega-inference
+        uses: actions/checkout@v4
+        with:
+          repository: bahira/omega-inference
+          path: omega-inference
+          fetch-depth: 1
+
+      - name: Checkout sibling bahira/xeno-jepa
+        uses: actions/checkout@v4
+        with:
+          repository: bahira/xeno-jepa
+          path: xeno-jepa
+          fetch-depth: 1
+
+      - name: Checkout sibling bahira/xeno-lang
+        uses: actions/checkout@v4
+        with:
+          repository: bahira/xeno-lang
+          path: xeno-lang
+          fetch-depth: 1
+
+      - name: Checkout sibling bahira/Vaektor
+        uses: actions/checkout@v4
+        with:
+          repository: bahira/Vaektor
+          path: Vaektor
+          fetch-depth: 1
+
+      - name: Checkout sibling bahira/xeno-osfs
+        uses: actions/checkout@v4
+        with:
+          repository: bahira/xeno-osfs
+          path: xeno-osfs
+          fetch-depth: 1
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5

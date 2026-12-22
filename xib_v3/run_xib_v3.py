@@ -10,7 +10,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS_DIR = ROOT / "results"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-KERNEL_FORGE_ROOT = Path("/home/antigravity/repos/kernel-forge")
+KERNEL_FORGE_ROOT = ROOT.parent / "kernel-forge"
 if str(KERNEL_FORGE_ROOT) not in sys.path:
     sys.path.insert(0, str(KERNEL_FORGE_ROOT))
 
