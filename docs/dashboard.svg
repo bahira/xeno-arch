@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img" aria-label="xeno-arch Verified Tesla T4 Telemetry Dashboard">
+  <defs>
+    <linearGradient id="topGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="45%" stop-color="#3fb950"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#131922"/>
+    </linearGradient>
+    <style>
+      @keyframes growX {
+        from { transform: scaleX(0); opacity: 0.4; }
+        to   { transform: scaleX(1); opacity: 1; }
+      }
+      @keyframes pulseBadge {
+        0%, 100% { opacity: 0.78; }
+        50%      { opacity: 1.0; }
+      }
+      .bar { transform-box: fill-box; transform-origin: left center; animation: growX 1.1s cubic-bezier(.22,.8,.28,1) both; }
+      .live { animation: pulseBadge 2.2s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="958" height="538" rx="14" fill="url(#bgGrad)" stroke="#30363d"/>
+  <rect x="1" y="1" width="958" height="5" rx="3" fill="url(#topGrad)"/>
+
+  <text x="36" y="42" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#e6edf3">xeno-arch &#183; Verified Real-Model Tesla T4 Telemetry</text>
+  <text x="36" y="64" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">sm_75 &#183; CUDA 13.0 &#183; xeno-arch@a916a29 &#183; Zero-PyTorch .xeno v1 Engine v2 (XVM) &#183; B243-DP4A &#183; B9 Lean 4 &#183; B4/B6 Proof</text>
+  <rect x="812" y="24" width="112" height="26" rx="13" fill="#12261e" stroke="#3fb950" class="live"/>
+  <circle cx="828" cy="37" r="4" fill="#3fb950"/>
+  <text x="838" y="41" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#3fb950">VERIFIED</text>
+
+  <!-- 4 KPI Cards -->
+  <rect x="36" y="84" width="214" height="96" rx="10" fill="#161b22" stroke="#3fb950" stroke-opacity="0.7"/>
+  <text x="52" y="106" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#8b949e">ZERO-PYTORCH DECODE</text>
+  <text x="52" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#3fb950">1,656.5 tok/s</text>
+  <text x="52" y="160" font-family="Consolas, monospace" font-size="11" fill="#c9d1d9">11.37x vs PyTorch eager</text>
+  <text x="52" y="173" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">XENO-Coder-Mini &#183; 40/40 exact</text>
+
+  <rect x="262" y="84" width="214" height="96" rx="10" fill="#161b22" stroke="#a78bfa" stroke-opacity="0.7"/>
+  <text x="278" y="106" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#8b949e">XVM-RR 8 WORKERS</text>
+  <text x="278" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#d2a8ff">2,415.0 tok/s</text>
+  <text x="278" y="160" font-family="Consolas, monospace" font-size="11" fill="#c9d1d9">1 bank &#183; all_b6_match=1</text>
+  <text x="278" y="173" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">8 concurrent streams (2.62 MB)</text>
+
+  <rect x="488" y="84" width="214" height="96" rx="10" fill="#161b22" stroke="#22d3ee" stroke-opacity="0.7"/>
+  <text x="504" y="106" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#8b949e">XVM-RING ASYNC 2-SLOT</text>
+  <text x="504" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#22d3ee">1,427.9 tok/s</text>
+  <text x="504" y="160" font-family="Consolas, monospace" font-size="11" fill="#c9d1d9">50.0% layer VRAM saved</text>
+  <text x="504" y="173" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">40/40 parity &#183; 0 H2D stall</text>
+
+  <rect x="714" y="84" width="210" height="96" rx="10" fill="#161b22" stroke="#58a6ff" stroke-opacity="0.7"/>
+  <text x="730" y="106" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#8b949e">QUALITY &amp; AGENTIC</text>
+  <text x="730" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#58a6ff">PPL 16.90</text>
+  <text x="730" y="160" font-family="Consolas, monospace" font-size="11" fill="#3fb950">beats FP16 (21.09) &#183; 7/7 JSON</text>
+  <text x="730" y="173" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">Coder PPL 1.13 &#183; 100% tool_call</text>
+
+  <!-- Left panel: Decode Speed -->
+  <rect x="36" y="198" width="474" height="314" rx="10" fill="#161b22" stroke="#30363d"/>
+  <text x="52" y="224" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#e6edf3">Autoregressive Decode Throughput (T4 sm_75, 40 tok)</text>
+  <text x="48" y="262" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">PyTorch eager</text><rect x="196" y="250" width="220" height="16" rx="4" fill="#21262d"/><rect x="196" y="250" width="13" height="16" rx="4" fill="#6e7681" class="bar" style="animation-delay:0.0s"/><text x="424" y="262" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">148.6 tok/s</text><text x="48" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">v2 resident (Mini)</text><rect x="196" y="282" width="220" height="16" rx="4" fill="#21262d"/><rect x="196" y="282" width="112" height="16" rx="4" fill="#58a6ff" class="bar" style="animation-delay:0.1s"/><text x="424" y="294" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">1,274.9 tok/s (8.58x)</text><text x="48" y="326" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">v2 xvm-ring (50% VRAM)</text><rect x="196" y="314" width="220" height="16" rx="4" fill="#21262d"/><rect x="196" y="314" width="126" height="16" rx="4" fill="#22d3ee" class="bar" style="animation-delay:0.2s"/><text x="424" y="326" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">1,427.9 tok/s</text><text x="48" y="358" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">v2 resident (Coder)</text><rect x="196" y="346" width="220" height="16" rx="4" fill="#21262d"/><rect x="196" y="346" width="146" height="16" rx="4" fill="#3fb950" class="bar" style="animation-delay:0.3s"/><text x="424" y="358" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">1,656.5 tok/s (11.37x)</text><text x="48" y="390" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">v2 xvm-rr 8 workers</text><rect x="196" y="378" width="220" height="16" rx="4" fill="#21262d"/><rect x="196" y="378" width="213" height="16" rx="4" fill="#a78bfa" class="bar" style="animation-delay:0.4s"/><text x="424" y="390" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">2,415.0 agg tok/s</text>
+  <line x1="52" y1="422" x2="494" y2="422" stroke="#30363d"/>
+  <text x="52" y="446" font-family="Consolas, monospace" font-size="11" fill="#3fb950">[PASS] 40/40 (100.0%) exact token parity vs PyTorch</text>
+  <text x="52" y="466" font-family="Consolas, monospace" font-size="11" fill="#58a6ff">[PASS] 1-bit tamper rejected (CRC32C + Freivalds61)</text>
+  <text x="52" y="486" font-family="Consolas, monospace" font-size="11" fill="#d2a8ff">[PASS] XENO-Mini 2.62 MB B243 backbone (10.0x vs BF16)</text>
+
+  <!-- Right panel: GPU Bandwidth + Compression -->
+  <rect x="524" y="198" width="400" height="314" rx="10" fill="#161b22" stroke="#30363d"/>
+  <text x="540" y="224" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#e6edf3">GPU GEMV Throughput (8320&#215;8320, GB/s)</text>
+  <text x="536" y="262" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">BF16 8320² (16 bpp)</text><rect x="678" y="250" width="180" height="16" rx="4" fill="#21262d"/><rect x="678" y="250" width="105" height="16" rx="4" fill="#6e7681" class="bar" style="animation-delay:0.00s"/><text x="864" y="262" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">262.9</text><text x="536" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">XENO-FP4X (4.64 bpp)</text><rect x="678" y="282" width="180" height="16" rx="4" fill="#21262d"/><rect x="678" y="282" width="115" height="16" rx="4" fill="#58a6ff" class="bar" style="animation-delay:0.12s"/><text x="864" y="294" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">288.6</text><text x="536" y="326" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">B243-DP4A (1.60 bpp)</text><rect x="678" y="314" width="180" height="16" rx="4" fill="#21262d"/><rect x="678" y="314" width="120" height="16" rx="4" fill="#3fb950" class="bar" style="animation-delay:0.24s"/><text x="864" y="326" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">301.0</text>
+  <line x1="540" y1="346" x2="908" y2="346" stroke="#30363d"/>
+  <text x="540" y="366" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3">Weight Format Footprint (bits / param)</text>
+  <text x="536" y="386" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#c9d1d9">FP32 baseline</text><rect x="652" y="375" width="150" height="13" rx="3" fill="#21262d"/><rect x="652" y="375" width="150" height="13" rx="3" fill="#6e7681" class="bar" style="animation-delay:0.25s"/><text x="808" y="386" font-family="Consolas, monospace" font-size="10" fill="#e6edf3">32.0 bpp (1.0x)</text><text x="536" y="412" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#c9d1d9">BF16 standard</text><rect x="652" y="401" width="150" height="13" rx="3" fill="#21262d"/><rect x="652" y="401" width="75" height="13" rx="3" fill="#8b949e" class="bar" style="animation-delay:0.33s"/><text x="808" y="412" font-family="Consolas, monospace" font-size="10" fill="#e6edf3">16.0 bpp (2.0x)</text><text x="536" y="438" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#c9d1d9">XBT1 lossless</text><rect x="652" y="427" width="150" height="13" rx="3" fill="#21262d"/><rect x="652" y="427" width="56" height="13" rx="3" fill="#22d3ee" class="bar" style="animation-delay:0.41s"/><text x="808" y="438" font-family="Consolas, monospace" font-size="10" fill="#e6edf3">12.01 bpp (dPPL=0)</text><text x="536" y="464" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#c9d1d9">XENO-FP4X</text><rect x="652" y="453" width="150" height="13" rx="3" fill="#21262d"/><rect x="652" y="453" width="22" height="13" rx="3" fill="#58a6ff" class="bar" style="animation-delay:0.49s"/><text x="808" y="464" font-family="Consolas, monospace" font-size="10" fill="#e6edf3">4.64 bpp (cos .9997)</text><text x="536" y="490" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11" fill="#c9d1d9">XENO-B243</text><rect x="652" y="479" width="150" height="13" rx="3" fill="#21262d"/><rect x="652" y="479" width="8" height="13" rx="3" fill="#3fb950" class="bar" style="animation-delay:0.57s"/><text x="808" y="490" font-family="Consolas, monospace" font-size="10" fill="#e6edf3">1.60 bpp (10x BF16)</text>
+</svg>

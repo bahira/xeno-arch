@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="400" viewBox="0 0 960 400" role="img" aria-label="XENO Adjoint Plato's Key Cross-Model Donor Bridge and XVM v2 Architecture">
+  <defs>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="50%" stop-color="#3fb950"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+    <style>
+      @keyframes flowDash {
+        from { stroke-dashoffset: 36; }
+        to   { stroke-dashoffset: 0; }
+      }
+      @keyframes pulseGlow {
+        0%, 100% { opacity: 0.72; }
+        50%      { opacity: 1.0; }
+      }
+      .flow-cyan   { stroke-dasharray: 10 8; animation: flowDash 1.4s linear infinite; }
+      .flow-green  { stroke-dasharray: 10 8; animation: flowDash 1.4s linear infinite; }
+      .flow-purple { stroke-dasharray: 10 8; animation: flowDash 1.4s linear infinite reverse; }
+      .pulse       { animation: pulseGlow 2.4s ease-in-out infinite; }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="958" height="398" rx="14" fill="#0d1117" stroke="#30363d"/>
+  <rect x="1" y="1" width="958" height="5" rx="3" fill="url(#accentGrad)"/>
+
+  <text x="32" y="42" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#e6edf3">Plato&#39;s Key &#215; XVM v2 &#183; Cross-Model Donor Bridge</text>
+  <text x="32" y="64" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">Frozen HF Donor Tensors &#8596; Rectangular Procrustes (.plato v1 CRC32C) &#8596; XENO-Mini / XENO-Coder (640D, B243 1.60 bpp) &#8594; Zero-PyTorch CUDA</text>
+
+  <!-- Left: External Frozen Donors -->
+  <rect x="32" y="88" width="210" height="148" rx="10" fill="#161b22" stroke="#58a6ff" stroke-width="1.5"/>
+  <text x="48" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#58a6ff">Frozen Donor Banks</text>
+  <text x="48" y="138" font-family="Consolas, monospace" font-size="11.5" fill="#e6edf3">&#8226; Qwen2.5-0.5B   (896D)</text>
+  <text x="48" y="158" font-family="Consolas, monospace" font-size="11.5" fill="#e6edf3">&#8226; Qwen3-0.6/0.8B (1024D)</text>
+  <text x="48" y="178" font-family="Consolas, monospace" font-size="11.5" fill="#e6edf3">&#8226; Jeeves-95M     (576D)</text>
+  <text x="48" y="198" font-family="Consolas, monospace" font-size="11.5" fill="#e6edf3">&#8226; LFM2 / LFM3    (2048D)</text>
+  <text x="48" y="220" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#3fb950">0 index rebuild &#183; shared vocab</text>
+
+  <!-- Arrow 1 -->
+  <line x1="246" y1="154" x2="292" y2="154" stroke="#22d3ee" stroke-width="2.5" class="flow-cyan"/>
+  <polygon points="292,148 304,154 292,160" fill="#22d3ee"/>
+  <line x1="304" y1="172" x2="258" y2="172" stroke="#a78bfa" stroke-width="2.0" class="flow-purple"/>
+  <polygon points="258,167 246,172 258,177" fill="#a78bfa"/>
+
+  <!-- Center: Adjoint Plato's Key -->
+  <rect x="308" y="88" width="214" height="148" rx="10" fill="#161b22" stroke="#a78bfa" stroke-width="1.8" class="pulse"/>
+  <text x="324" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#d2a8ff">Adjoint Plato&#39;s Key</text>
+  <text x="324" y="140" font-family="Consolas, monospace" font-size="12" fill="#e6edf3">M = Ac^T Bc = U&#931;V^T</text>
+  <text x="324" y="160" font-family="Consolas, monospace" font-size="12" fill="#e6edf3">R = U V^T  (d_a &#215; d_b)</text>
+  <text x="324" y="180" font-family="Consolas, monospace" font-size="11.5" fill="#3fb950">s = tr(&#931;) / ||Ac R||&#178;</text>
+  <text x="324" y="202" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#c9d1d9">.plato v1 &#183; 64B hdr + CRC32C</text>
+  <text x="324" y="220" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">SVD subspace warm-start</text>
+
+  <!-- Arrow 2 -->
+  <line x1="526" y1="162" x2="572" y2="162" stroke="#3fb950" stroke-width="2.5" class="flow-green"/>
+  <polygon points="572,156 584,162 572,168" fill="#3fb950"/>
+
+  <!-- Mid-Right: XENO Model -->
+  <rect x="588" y="88" width="166" height="148" rx="10" fill="#161b22" stroke="#3fb950" stroke-width="1.5"/>
+  <text x="602" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#3fb950">XENO-Coder 45M</text>
+  <text x="602" y="140" font-family="Consolas, monospace" font-size="11.5" fill="#e6edf3">d_model = 640</text>
+  <text x="602" y="160" font-family="Consolas, monospace" font-size="11.5" fill="#e6edf3">B243: 1.60 bpp</text>
+  <text x="602" y="180" font-family="Consolas, monospace" font-size="11.5" fill="#e6edf3">B9 Lean 4 GELU</text>
+  <text x="602" y="202" font-family="Consolas, monospace" font-size="11" fill="#22d3ee">2.62 MB backbone</text>
+  <text x="602" y="220" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">10.0x vs BF16 &#183; B4/B6</text>
+
+  <!-- Arrow 3 -->
+  <line x1="758" y1="162" x2="790" y2="162" stroke="#22d3ee" stroke-width="2.5" class="flow-cyan"/>
+  <polygon points="790,156 802,162 790,168" fill="#22d3ee"/>
+
+  <!-- Right: XVM Engine v2 -->
+  <rect x="806" y="88" width="122" height="148" rx="10" fill="#161b22" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="818" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#22d3ee">Engine v2</text>
+  <text x="818" y="140" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">resident</text>
+  <text x="818" y="158" font-family="Consolas, monospace" font-size="10.5" fill="#3fb950">xvm-ring (2x)</text>
+  <text x="818" y="176" font-family="Consolas, monospace" font-size="10.5" fill="#d2a8ff">xvm-rr 8</text>
+  <text x="818" y="200" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#c9d1d9">0 PyTorch</text>
+  <text x="818" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">sm_75..sm_121</text>
+
+  <!-- Bottom 4 KPI cards -->
+  <rect x="32" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
+  <text x="48" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#22d3ee">95.1%</text>
+  <text x="48" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">Jeeves &#8596; LFM3 Top-10</text>
+  <text x="48" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">390/410 unseen tokens (bahira/xeno)</text>
+  <text x="48" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">orth_err=1.158e-13 &#183; 0 rebuild</text>
+
+  <rect x="260" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
+  <text x="276" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#3fb950">1,656 tok/s</text>
+  <text x="276" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XENO-Coder-Mini CUDA</text>
+  <text x="276" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">11.37x vs PyTorch (145.7 tok/s)</text>
+  <text x="276" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">40/40 (100%) exact token parity</text>
+
+  <rect x="488" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
+  <text x="504" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#d2a8ff">2,415 tok/s</text>
+  <text x="504" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XVM-RR 8 Aggregate</text>
+  <text x="504" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">1 read-only .xeno bank, 8 streams</text>
+  <text x="504" y="350" font-family="Consolas, monospace" font-size="10" fill="#22d3ee">xvm-ring: 50% layer VRAM saved</text>
+
+  <rect x="716" y="260" width="212" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
+  <text x="732" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#58a6ff">7/7 (100%)</text>
+  <text x="732" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">Valid JSON Tool Calls</text>
+  <text x="732" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">4,000 Code+Agentic docs, 800 st.</text>
+  <text x="732" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">val_ppl=1.13 &#183; tamper_rej=True</text>
+</svg>

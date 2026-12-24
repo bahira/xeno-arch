@@ -3,7 +3,7 @@
   "arch": "sm_75",
   "amp_dtype": "torch.float16",
   "nvcc": "Build cuda_13.0.r13.0/compiler.36424714_0",
-  "xeno_arch_sha": "1ba5d69",
+  "xeno_arch_sha": "a916a29",
   "torch": "2.14.1+cu130",
   "cuda_formats": {
     "status": "PASS",
@@ -15,14 +15,14 @@
       "ptxas info    : Compiling entry function '_Z11k_bf16_gemvPfPKtPKfii' for 'sm_75'",
       "ptxas info    : Used 37 registers, used 0 barriers, 384 bytes cmem[0]"
     ],
-    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[PASS] E2M1 pure-register decode 16/16 codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.160ms (251.0 GB/s)\n  pure-FP4  (4.50 bpp): 0.147ms (1.09x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.150ms (267.2 eff-GB/s, 1.06x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.156ms (25.7 raw-GB/s, 256.9 eff-GB/s, 1.02x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.527ms (262.9 GB/s)\n  pure-FP4  (4.50 bpp): 0.432ms (1.22x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 0.352ms (392.9 eff-GB/s, 1.49x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.333ms (41.6 raw-GB/s, 415.5 eff-GB/s, 1.58x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
+    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[PASS] E2M1 pure-register decode 16/16 codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.160ms (250.4 GB/s)\n  pure-FP4  (4.50 bpp): 0.147ms (1.09x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.150ms (267.1 eff-GB/s, 1.07x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.157ms (25.6 raw-GB/s, 256.1 eff-GB/s, 1.02x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.527ms (262.9 GB/s)\n  pure-FP4  (4.50 bpp): 0.474ms (1.11x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 0.480ms (288.6 eff-GB/s, 1.10x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.460ms (30.1 raw-GB/s, 301.0 eff-GB/s, 1.15x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
   },
   "track1_qwen15b": {
     "model": "Qwen/Qwen2.5-1.5B-Instruct",
     "eval_source": "builtin_fallback",
     "eval_tokens": 6656,
     "fp16_ppl": 3.2897,
-    "fp16_tok_s": 10.37,
+    "fp16_tok_s": 24.83,
     "fp16_gen": " Memory bandwidth is the rate at which data can be transferred between a computer's CPU and its RAM. In the context of large language models (LLMs), this means that the speed at which information can ",
     "xbt1_ratio": 0.7506,
     "xbt1_bpp": 12.01,
@@ -65,11 +65,11 @@
       "params_backbone": 13107200,
       "steps": 800,
       "tokens": 3276800,
-      "train_s": 115.46,
-      "train_tok_s": 28379.5,
+      "train_s": 111.13,
+      "train_tok_s": 29486.6,
       "peak_vram_mb": 3315.7,
-      "final_val_loss": 3.0556,
-      "final_val_ppl": 21.23,
+      "final_val_loss": 3.049,
+      "final_val_ppl": 21.09,
       "curve": [
         {
           "step": 1,
@@ -78,26 +78,26 @@
         },
         {
           "step": 200,
-          "train_loss": 3.8017,
-          "val_loss": 3.8975
+          "train_loss": 3.7895,
+          "val_loss": 3.8906
         },
         {
           "step": 400,
-          "train_loss": 3.6138,
-          "val_loss": 3.4075
+          "train_loss": 3.6211,
+          "val_loss": 3.4056
         },
         {
           "step": 600,
-          "train_loss": 3.0619,
-          "val_loss": 3.1331
+          "train_loss": 3.0678,
+          "val_loss": 3.1286
         },
         {
           "step": 800,
-          "train_loss": 3.1597,
-          "val_loss": 3.0556
+          "train_loss": 3.1548,
+          "val_loss": 3.049
         }
       ],
-      "sample": "Once upon a time, a little robot named Timmy. Timmy loved to play with his toys. One day, Timmy's mommy was very excited to play with his toys. He wanted to play with his toys and play with"
+      "sample": "Once upon a time, a little robot named Timmy. Timmy loved to play with his toys. One day, Timmy's mommy went to the park to play with his toys. Timmy's mommy was very happy."
     },
     "xeno_native": {
       "mode": "xeno",
@@ -105,11 +105,11 @@
       "params_backbone": 13107200,
       "steps": 800,
       "tokens": 3276800,
-      "train_s": 128.29,
-      "train_tok_s": 25543.1,
+      "train_s": 129.34,
+      "train_tok_s": 25335.4,
       "peak_vram_mb": 3602.9,
-      "final_val_loss": 2.8603,
-      "final_val_ppl": 17.47,
+      "final_val_loss": 2.8275,
+      "final_val_ppl": 16.9,
       "curve": [
         {
           "step": 1,
@@ -118,26 +118,26 @@
         },
         {
           "step": 200,
-          "train_loss": 3.5739,
-          "val_loss": 3.669
+          "train_loss": 3.5295,
+          "val_loss": 3.6433
         },
         {
           "step": 400,
-          "train_loss": 3.3692,
-          "val_loss": 3.1565
+          "train_loss": 3.3269,
+          "val_loss": 3.107
         },
         {
           "step": 600,
-          "train_loss": 2.8032,
-          "val_loss": 2.9171
+          "train_loss": 2.7679,
+          "val_loss": 2.88
         },
         {
           "step": 800,
-          "train_loss": 2.9076,
-          "val_loss": 2.8603
+          "train_loss": 2.8573,
+          "val_loss": 2.8275
         }
       ],
-      "sample": "Once upon a time, a little robot named Timmy. Timmy loved to play with his toys and play with his toys. One day, Timmy's mommy came to play with his toys. Timmy was very happy and said"
+      "sample": "Once upon a time, a little robot named Max. Max was very happy and loved to play with his friends. One day, Max's mom came to play with him. Max was very happy and said, \"I want to play with"
     },
     "b243_export_check": {
       "shape": [
@@ -159,9 +159,9 @@
       "backbone_b243_bytes": 2621440,
       "backbone_bf16_bytes": 26214400,
       "backbone_compression_vs_bf16": 10.0,
-      "crc32c": "25c6b5be",
-      "freivalds61": "1f2b1f41d2645f52",
-      "export_s": 1.0
+      "crc32c": "48ec8686",
+      "freivalds61": "02169e2be1dd4c07",
+      "export_s": 1.26
     },
     "ptxas": [
       "ptxas info    : Compiling entry function '_Z22k_freivalds_logits_tagPmPKfim' for 'sm_75'",
@@ -190,28 +190,28 @@
       "ptxas info    : Used 16 registers, used 0 barriers, 396 bytes cmem[0]"
     ],
     "selftest_stdout": "[PASS] xeno_infer_engine --selftest: crc32c=d93b011c f61=13378b5fab6f50b2 last_tok=1 b6_tag=0d79a37f79b40bc9",
-    "load_line": "XENO_LOAD_OK: gpu=Tesla T4 sm_75 | file_bytes=67395904 backbone_bytes=2621440 (2.50 MB) | crc32c=25c6b5be f61=1f2b1f41d2645f52",
+    "load_line": "XENO_LOAD_OK: gpu=Tesla T4 sm_75 | file_bytes=67395904 backbone_bytes=2621440 (2.50 MB) | crc32c=48ec8686 f61=02169e2be1dd4c07",
     "tamper_rejected": true,
     "prompt": "Once upon a time, a little robot",
     "steps": 40,
-    "pytorch_gpu_ms": 264.839,
-    "pytorch_tok_s": 147.26,
-    "pytorch_gen": " named Timmy. Timmy loved to play with his toys and play with his toys. One day, Timmy's mommy came to play with his toys. Timmy was very happy and said",
-    "cuda_gpu_ms": 28.908,
-    "cuda_tok_s": 1349.09,
-    "cuda_b6_tag": "16b7dde7acd23f8b",
-    "cuda_gen": " named Timmy. Timmy loved to play with his toys and play with his toys. One day, Timmy's mommy came to play with his toys. Timmy was very happy and said",
+    "pytorch_gpu_ms": 262.544,
+    "pytorch_tok_s": 148.55,
+    "pytorch_gen": " named Max. Max was very happy and loved to play with his friends. One day, Max's mom came to play with him. Max was very happy and said, \"I want to play with",
+    "cuda_gpu_ms": 30.591,
+    "cuda_tok_s": 1274.89,
+    "cuda_b6_tag": "135baedbe691aff6",
+    "cuda_gen": " named Max. Max was very happy and loved to play with his friends. One day, Max's mom came to play with him. Max was very happy and said, \"I want to play with",
     "token_matches": 40,
     "tokens_compared": 40,
     "token_match_pct": 100.0,
     "prefix_match": 40,
-    "speedup_vs_pytorch_eager": 9.16,
+    "speedup_vs_pytorch_eager": 8.58,
     "xvm_ring": {
-      "gpu_ms": 28.383,
-      "tok_s": 1374.05,
+      "gpu_ms": 27.313,
+      "tok_s": 1427.9,
       "token_matches": 40,
       "token_match_pct": 100.0,
-      "b6_tag": "16b7dde7acd23f8b",
+      "b6_tag": "135baedbe691aff6",
       "slots": 2,
       "n_layers": 4,
       "layer_bytes": 683520,
@@ -220,13 +220,145 @@
     "xvm_rr8": {
       "token_matches": 40,
       "token_match_pct": 100.0,
-      "b6_tag": "16b7dde7acd23f8b",
+      "b6_tag": "135baedbe691aff6",
       "workers": 8,
       "total_decoded": 312,
-      "gpu_ms": 126.908,
-      "agg_tok_s": 2458.48,
-      "per_worker_tok_s": 307.31,
+      "gpu_ms": 129.195,
+      "agg_tok_s": 2414.96,
+      "per_worker_tok_s": 301.87,
       "all_b6_match": 1
     }
+  },
+  "track4_xeno_coder_agentic": {
+    "dataset_summary": {
+      "out_jsonl": "/content/xeno_agentic_code.jsonl",
+      "n_docs": 4000,
+      "seed": 42,
+      "total_chars": 4698145,
+      "repo_snippets_mined": 68,
+      "tool_calls_valid_json": 6649,
+      "python_blocks_ast_valid": 1276,
+      "categories": {
+        "agentic_debug_patch": 1164,
+        "code_synth_tests": 1381,
+        "repo_mined": 623,
+        "tool_call_negative_control": 832
+      }
+    },
+    "steps": 800,
+    "tokens": 3276800,
+    "train_s": 128.88,
+    "train_tok_s": 25425.4,
+    "peak_vram_mb": 3599.6,
+    "final_val_loss": 0.1266,
+    "final_val_ppl": 1.13,
+    "curve": [
+      {
+        "step": 1,
+        "train_loss": 10.5901,
+        "val_loss": 10.1615
+      },
+      {
+        "step": 200,
+        "train_loss": 0.4241,
+        "val_loss": 0.6531
+      },
+      {
+        "step": 400,
+        "train_loss": 0.4767,
+        "val_loss": 0.3077
+      },
+      {
+        "step": 600,
+        "train_loss": 0.1769,
+        "val_loss": 0.1985
+      },
+      {
+        "step": 800,
+        "train_loss": 0.0644,
+        "val_loss": 0.1266
+      }
+    ],
+    "tool_call_json_valid": 7,
+    "tool_call_total_seen": 7,
+    "tool_call_valid_pct": 100.0,
+    "samples": [
+      {
+        "prompt": "Fix the bug in `src/search.py`: binary_search loops forever.",
+        "gen": "Search `src/search.py` for `def binary_search` and inspect the surrounding lines.<|tool_call|>{\"name\":\"grep_search\",\"args\":{\"path\":\"src/search.py\",\"query\":\"def binary_search\"}}<|/t",
+        "n_calls": 1
+      },
+      {
+        "prompt": ".<|user|>Check repo status and latest commit before pushing.",
+        "gen": "Inspect working tree and HEAD commit.<|tool_call|>{\"name\":\"run_command\",\"args\":{\"cmd\":\"git status -s && git log -n 1 --oneline\"}}<|/tool_call|> <|tool_result|>exit=0 b8 (feat/xvm-r",
+        "n_calls": 1
+      },
+      {
+        "prompt": "ser|>Validate `/content/xeno_mini.xeno` with a flipped byte.",
+        "gen": "Run the engine integrity checker against the tampered container.<|tool_call|>{\"name\":\"run_command\",\"args\":{\"cmd\":\"/tmp/xeno_infer_engine /content/xeno_mini.xeno --tokens 1 --steps ",
+        "n_calls": 1
+      },
+      {
+        "prompt": "|user|>Fix CRC32C missing final xorout in `native/crc32c.c`.",
+        "gen": "Search `native/crc32c.c` for `0x82F63B78` and inspect the surrounding lines.<|tool_call|>{\"name\":\"grep_search\",\"args\":{\"path\":\"native/crc32c.c\",\"query\":\"0x82F63B78\"}}<|/tool_call|>",
+        "n_calls": 1
+      },
+      {
+        "prompt": " a Python binary search returning the index of target or -1.",
+        "gen": "Write a clean `python` implementation with edge-case checks and verify syntax/complexity. <|assistant|>```python def binary_search(nums: list[int], target: int) -> int:     lo, hi ",
+        "n_calls": 0
+      },
+      {
+        "prompt": "user|>Run the test suite and report if `test_parity` passed.",
+        "gen": "Execute pytest and inspect exit code.<|tool_call|>{\"name\":\"run_command\",\"args\":{\"cmd\":\"pytest -q tests -k test_parity\"}}<|/tool_call|> <|tool_result|>exit=1 FAILED tests/test_core.",
+        "n_calls": 1
+      },
+      {
+        "prompt": " in tool output.<|user|>Check if an NVIDIA GPU is available.",
+        "gen": "Query nvidia-smi to check CUDA device presence.<|tool_call|>{\"name\":\"run_command\",\"args\":{\"cmd\":\"nvidia-smi --query-gpu=name,compute_cap --format=csv,noheader\"}}<|/tool_call|> <|to",
+        "n_calls": 1
+      },
+      {
+        "prompt": "tive/xeno_infer_engine.cu` and report its opening structure.",
+        "gen": "Read the top lines of the file.<|tool_call|>{\"name\":\"view_file\",\"args\":{\"path\":\"native/xeno_infer_engine.cu\",\"start\":1,\"end\":1,\"end\":24}}<|/tool_call|> <|tool_result|> ```cuda /* x",
+        "n_calls": 1
+      }
+    ],
+    "export": {
+      "file_path": "/content/xeno_coder_mini.xeno",
+      "file_bytes": 67395904,
+      "payload_bytes": 67395840,
+      "backbone_b243_bytes": 2621440,
+      "backbone_bf16_bytes": 26214400,
+      "backbone_compression_vs_bf16": 10.0,
+      "crc32c": "390d66d6",
+      "freivalds61": "152d9dde27582118",
+      "export_s": 0.97
+    },
+    "pytorch_tok_s": 145.69,
+    "cuda_resident_tok_s": 1656.52,
+    "cuda_resident_gpu_ms": 23.543,
+    "speedup_vs_pytorch_eager": 11.37,
+    "token_matches": 40,
+    "tokens_compared": 40,
+    "token_match_pct": 100.0,
+    "prefix_match": 40,
+    "xvm_ring": {
+      "slots": 2,
+      "n_layers": 4,
+      "layer_bytes": 683520,
+      "vram_saved_pct": 50.0,
+      "gpu_ms": 23.763,
+      "tok_s": 1641.21
+    },
+    "xvm_rr8": {
+      "workers": 8,
+      "total_decoded": 312,
+      "gpu_ms": 130.739,
+      "agg_tok_s": 2386.44,
+      "per_worker_tok_s": 298.3,
+      "all_b6_match": 1
+    },
+    "cuda_b6_tag": "06620a898580081e"
   }
 }

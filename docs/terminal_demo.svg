@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="380" viewBox="0 0 960 380" role="img" aria-label="Verbatim Tesla T4 Terminal Replay">
+  <defs>
+    <style>
+      @keyframes revealLine {
+        0%   { opacity: 0; transform: translateY(4px); }
+        10%  { opacity: 1; transform: translateY(0); }
+        92%  { opacity: 1; }
+        100% { opacity: 0.96; }
+      }
+      @keyframes blink {
+        0%, 49%   { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      .term-line { opacity: 0; animation: revealLine 6s ease-out forwards; }
+      .cursor { animation: blink 1s step-end infinite; }
+    </style>
+  </defs>
+
+  <rect x="1" y="1" width="958" height="378" rx="14" fill="#0d1117" stroke="#30363d"/>
+  <!-- Titlebar -->
+  <rect x="1" y="1" width="958" height="40" rx="14" fill="#161b22"/>
+  <rect x="1" y="24" width="958" height="17" fill="#161b22"/>
+  <line x1="1" y1="41" x2="959" y2="41" stroke="#30363d"/>
+  <circle cx="24" cy="21" r="6" fill="#ff5f56"/>
+  <circle cx="44" cy="21" r="6" fill="#ffbd2e"/>
+  <circle cx="64" cy="21" r="6" fill="#27c93f"/>
+  <text x="480" y="26" text-anchor="middle" font-family="Consolas, Menlo, monospace" font-size="12" fill="#8b949e">tesla-t4 (sm_75) &#8212; xeno_infer_engine v2 &#183; verbatim stdout (a916a29)</text>
+
+  <text x="32" y="82" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#e6edf3" class="term-line" style="animation-delay:0.00s">$ ./xeno_infer_engine /content/xeno_mini.xeno --mode resident --steps 40</text><text x="32" y="106" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#58a6ff" class="term-line" style="animation-delay:0.35s">XENO_LOAD_OK: gpu=Tesla T4 sm_75 | backbone=2.62 MB (10.0x) | crc32c=48ec8686</text><text x="32" y="130" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#3fb950" class="term-line" style="animation-delay:0.70s">DECODE_STATS: resident=1274.89 tok/s (30.59 ms) | 40/40 (100.0%) | b6=135baedbe691aff6</text><text x="32" y="154" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#e6edf3" class="term-line" style="animation-delay:1.05s">$ ./xeno_infer_engine /content/xeno_mini.xeno --mode xvm-ring --steps 40</text><text x="32" y="178" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#22d3ee" class="term-line" style="animation-delay:1.40s">XVM_RING_STATS: slots=2 vram_saved=50.0% | 1427.90 tok/s (27.31 ms) | 40/40 exact</text><text x="32" y="202" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#e6edf3" class="term-line" style="animation-delay:1.75s">$ ./xeno_infer_engine /content/xeno_mini.xeno --xvm-rr 8 --steps 40</text><text x="32" y="226" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#d2a8ff" class="term-line" style="animation-delay:2.10s">XVM_RR_STATS: workers=8 agg_tok_s=2414.96 (301.87/w) | all_b6_match=1</text><text x="32" y="250" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#e6edf3" class="term-line" style="animation-delay:2.45s">$ ./xeno_infer_engine /content/xeno_coder_mini.xeno --mode resident --steps 40</text><text x="32" y="274" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#3fb950" class="term-line" style="animation-delay:2.80s">DECODE_STATS: 1656.52 tok/s (11.37x PyTorch) | val_ppl=1.13 | tool_json=7/7 (100%)</text><text x="32" y="298" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#c9d1d9" class="term-line" style="animation-delay:3.15s">  -&gt; Search `src/search.py` for `def binary_search` and inspect the surrounding lines.&lt;|tool_call|&gt;{&quot;name&quot;:&quot;g...</text><text x="32" y="322" font-family="Consolas, Menlo, monospace" font-size="11.2" fill="#f85149" class="term-line" style="animation-delay:3.50s">[TAMPER CHECK] 1-bit flip -&gt; INTEGRITY FAIL (exit=2) | tamper_rejected=True</text>
+  <text x="32" y="352" font-family="Consolas, Menlo, monospace" font-size="12" fill="#3fb950">$</text>
+  <rect x="46" y="340" width="9" height="14" fill="#3fb950" class="cursor"/>
+  <text x="928" y="356" text-anchor="end" font-family="Consolas, Menlo, monospace" font-size="10.5" fill="#8b949e">Source: results/xeno_real_model_t4_results.json</text>
+</svg>

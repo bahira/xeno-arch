@@ -1,13 +1,33 @@
+<div align="center">
+
 # `xeno-arch` & `XIB-v1..v4` (`v1.0.0`)
+
+**Silicon-Native Neuro-Symbolic AI · Zero-PyTorch `.xeno` CUDA Engine v2 (XVM) · Plato's Key Donor Bridge**
 
 [![CI](https://github.com/bahira/xeno-arch/actions/workflows/ci.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/ci.yml)
 [![Shift-Left Gate](https://github.com/bahira/xeno-arch/actions/workflows/shift-left.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/shift-left.yml)
+[![CUDA Compile](https://github.com/bahira/xeno-arch/actions/workflows/cuda-compile.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/cuda-compile.yml)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live%20WASM%20Lab-1f6feb?logo=github)](https://bahira.github.io/xeno-arch/)
 [![Lean 4](https://img.shields.io/badge/Lean%204-v4.16.0%203%2F3%20PASS-3fb950.svg)](results/lean4/)
 [![WASM32](https://img.shields.io/badge/WASM32-12%2F12%20zero--import-a78bfa.svg)](https://bahira.github.io/xeno-arch/)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb)
 [![License](https://img.shields.io/badge/license-AGPL--3.0%20%7C%20Commercial-1f6feb.svg)](LICENSE-COMMERCIAL.md)
 
-**[Live WASM Playground](https://bahira.github.io/xeno-arch/)** · **[Release `v1.0.0`](https://github.com/bahira/xeno-arch/releases/tag/v1.0.0)** · **[Commercial License](LICENSE-COMMERCIAL.md)**
+**[Live WASM Playground](https://bahira.github.io/xeno-arch/)** · **[Release `v1.0.0`](https://github.com/bahira/xeno-arch/releases/tag/v1.0.0)** · **[Colab T4 Tracks 1–5](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb)** · **[Commercial License](LICENSE-COMMERCIAL.md)**
+
+<br/>
+
+<img src="docs/dashboard.svg" alt="xeno-arch Verified Tesla T4 Telemetry Dashboard" width="100%"/>
+
+<br/>
+
+<img src="docs/xvm_plato_showcase.svg" alt="Plato's Key x XVM v2 Animated Cross-Model Donor Bridge" width="100%"/>
+
+<br/>
+
+<img src="docs/terminal_demo.svg" alt="Verbatim Tesla T4 Terminal Replay — xeno_infer_engine v2" width="100%"/>
+
+</div>
 
 Novel silicon-native neuro-symbolic AI architectures and a 7-axis intelligence benchmark suite that directly composes real primitives from the `bahira/*` ecosystem:
 
@@ -215,23 +235,35 @@ Raw artifact: [`results/t4_portfolio_results.json`](results/t4_portfolio_results
 | `xeno-lang` `t4_gpu_verify` + `reduce2pass` | `0.0115 ms` / `1.015 ms` (`67M`) | `vec_silu_big`: **`53.51×`** vs CPU · `reduce2pass`: **`85.46×`** (**`264.6 GB/s`**) |
 | `xeno-jepa` `MPPI` (`mask16` fix) | `10.944 ms` (`91 Hz`) | **`1.39×`** (`22.82%` pruned, `drift=1.01e-6`; `pruned ? 1e30f : cost` fix pushed `e7bf726`) |
 
-### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` `800` steps + Zero-PyTorch `.xeno` Engine v2 XVM)
+### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` + **`XENO-Coder-Mini`** + Engine v2 XVM)
 
-Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `torch 2.14.1+cu130`, `xeno-arch@1ba5d69`).
+Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `torch 2.14.1+cu130`, `xeno-arch@a916a29`).
 
 | Benchmark / Track | Format / Mode | Measured Metric |
 | :--- | :--- | :--- |
-| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-FP4X`** (`4.64 bpp`, pure-reg `58r`/`0B smem`) | **`0.352 ms`** · **`392.9 eff-GB/s`** (**`1.49×`** BF16 `0.527 ms` / `262.9 GB/s`) · **`cos=0.999699`** (vs pure-FP4 `0.997273`) |
-| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`, `45r`/`1280B smem`) | **`0.333 ms`** · **`415.5 eff-GB/s`** (**`1.58×`** BF16) · **`cos=0.999992`** *(peak prior run: `0.189 ms` / `732.7 eff-GB/s` / `2.79×`)* |
-| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | `XENO-FP4X` / `XENO-B243-DP4A` vs `BF16` (`0.160 ms`) | **`0.150 ms` (`1.06×`, `267.2 eff-GB/s`, `cos=0.999707`)** / **`0.156 ms` (`1.02×`, `256.9 eff-GB/s`, `cos=0.999992`)** |
+| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-FP4X`** (`4.64 bpp`, pure-reg `58r`/`0B smem`) | **`0.480 ms`** · **`288.6 eff-GB/s`** (**`1.10×`** BF16 `0.527 ms` / `262.9 GB/s`) · **`cos=0.999699`** *(peak prior run: `0.352 ms` / `392.9 eff-GB/s` / `1.49×`)* |
+| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`, `45r`/`1280B smem`) | **`0.460 ms`** · **`301.0 eff-GB/s`** (**`1.15×`** BF16) · **`cos=0.999992`** *(peak prior runs: `0.189 ms` / `2.79×`, `0.333 ms` / `1.58×`)* |
+| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | `XENO-FP4X` / `XENO-B243-DP4A` vs `BF16` (`0.160 ms`) | **`0.150 ms` (`1.07×`, `267.1 eff-GB/s`, `cos=0.999707`)** / **`0.157 ms` (`1.02×`, `256.1 eff-GB/s`, `cos=0.999992`)** |
 | **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok, `builtin_fallback`) | **`XBT1` lossless** + **`B6` Freivalds61** | **`ratio=0.7506` (`12.01 bpp`)**, **`0.025%` exceptions**, `dPPL=0.000` · **`B6 tag=1c3cdb5a31b07440` (`tamper_rejected=true`)** |
-| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.2897` (`10.37 tok/s`) / `3.4505` (`4.50 bpp`) / **`3.4227`** (`4.642 bpp`, coherent generation) |
+| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.2897` (`24.83 tok/s`) / `3.4505` (`4.50 bpp`) / **`3.4227`** (`4.642 bpp`, coherent generation) |
 | **Track 1** `S3 OMEGA-LMHEAD` (`151936×1536`, `16/16` exact) | `raw` / `norm-sorted` / `angular-K512` | `0.17%` / **`1.45%`** / `0.34%` pruned (`4,748` pages of `32`) |
-| **Track 2** `XENO-Mini 45M` (`13.1M` B243, `TinyStories 6000`, `800` steps, `0` HF warn) | Baseline (`FP16+GELU`) vs **`XENO-Native` (`B243` STE + `B9` Lean4)** | **`XENO-Native` `val_loss=2.8603` (`PPL=17.47`) beats `FP16` `3.0556` (`PPL=21.23`) by `-3.76 PPL` (`-17.7%`)** (`25,543` vs `28,380 tok/s`, `3603` vs `3316 MB`) |
+| **Track 2** `XENO-Mini 45M` (`13.1M` B243, `TinyStories 6000`, `800` steps, `0` HF warn) | Baseline (`FP16+GELU`) vs **`XENO-Native` (`B243` STE + `B9` Lean4)** | **`XENO-Native` `val_loss=2.8275` (`PPL=16.90`) beats `FP16` `3.0490` (`PPL=21.09`) by `-4.19 PPL` (`-19.9%`)** (`25,335` vs `29,487 tok/s`) |
 | **Track 2** Real `.b243` export (`1280×640`) | **`XENO-B243`** canonical v2 | `1,638,400 B` → **`163,840 B`** (**`10.0×`**, `1.60 bpp`, **`trit_mismatches=0`**) |
-| **Track 3** **`xeno_infer_engine.cu` v2** (`resident`) | Device-local zero-sync vs PyTorch eager (`40` tok) | **`1,349.09 tok/s` (`28.908 ms`) vs `147.26 tok/s` (`264.839 ms`) = `9.16×`** · **`40/40` (`100.0%`)** · `tamper_rejected=true` · `B6=16b7dde7acd23f8b` |
-| **Track 3** **`xeno_infer_engine.cu` v2** (`xvm-ring`) | 2-slot async H2D/compute ring (`683,520 B/layer`) | **`1,374.05 tok/s` (`28.383 ms`, `9.33×` vs PyTorch)** · **`50.0%` layer VRAM saved** · **`40/40` (`100.0%`)** · bit-exact `B6=16b7dde7acd23f8b` |
-| **Track 3** **`xeno_infer_engine.cu` v2** (`xvm-rr 8`) | 8 concurrent round-robin workers (1 read-only bank) | **`2,458.48 agg tok/s`** (`307.31/worker`, `312` tok in `126.908 ms`) · **`40/40` (`100.0%`)** · **`all_b6_match=1`** |
+| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2** (`resident`) | Device-local zero-sync vs PyTorch eager (`40` tok) | **`1,274.89 tok/s` (`30.591 ms`) vs `148.55 tok/s` (`262.544 ms`) = `8.58×`** · **`40/40` (`100.0%`)** · `tamper_rejected=true` · `B6=135baedbe691aff6` |
+| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2** (`xvm-ring`) | 2-slot async H2D/compute ring (`683,520 B/layer`) | **`1,427.90 tok/s` (`27.313 ms`, `9.61×` vs PyTorch)** · **`50.0%` layer VRAM saved** · **`40/40` (`100.0%`)** · bit-exact `B6=135baedbe691aff6` |
+| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2** (`xvm-rr 8`) | 8 concurrent round-robin workers (1 read-only bank) | **`2,414.96 agg tok/s`** (`301.87/worker`) · **`40/40` (`100.0%`)** · **`all_b6_match=1`** |
+| **Track 4** **`XENO-Coder-Mini`** (`4,000` Code+Agentic docs, `800` st.) | Training + Tool-Call JSON eval (`8` unseen prompts) | **`val_loss=0.1266` (`PPL=1.13`)** · **`tool_call_json_valid=7/7` (`100.0%`)** · `25,425 tok/s` (`128.9 s`, `3,600 MB`) |
+| **Track 4** **`XENO-Coder-Mini`** · **`xeno_infer_engine.cu` v2** | `resident` / `xvm-ring` / `xvm-rr 8` (`40` tok) | **`1,656.52 tok/s` (`23.543 ms`, `11.37×` vs PyTorch `145.69`)** · **`ring=1,641.21`** (`50%` VRAM) · **`rr8=2,386.44 agg`** (`all_b6_match=1`) · **`40/40` (`100.0%`)** · `B6=06620a898580081e` |
+
+## Cross-Model Tensor Reuse via Plato's Key & Adjoint Bridge
+
+Built on verified primitives from [`bahira/xeno`](https://github.com/bahira/xeno) (`docs/data/transpose_adjoint_jeeves_lfm3.json`), [`bahira/xpv4-plato-telepathy`](https://github.com/bahira/xpv4-plato-telepathy), [`bahira/experiments`](https://github.com/bahira/experiments) (`P1–P7`, `M-06`, `J-51`), and [`bahira/brainlab`](https://github.com/bahira/brainlab):
+
+- **What works natively (zero index rebuild):** [`tools/plato_donor_bridge.py`](tools/plato_donor_bridge.py) fits a closed-form **rectangular Orthogonal Procrustes** key (`R ∈ R^{d_a × d_b}`, `s = <A R, B> / ||A R||²`, serialized to **`.plato` v1** with `64B` header + Castagnoli `CRC32C`), mapping between `XENO-Mini`/`XENO-Coder` (`640D`) and frozen external donors in **both directions**:
+  - `Qwen2.5-0.5B-Instruct` (`896D`), `Qwen3-0.6B/0.8B` (`1024D`), `Anurich/Jeeves-Small-95M` (`576D`), `LiquidAI/LFM2-350M` / `LFM3-1.7B` (`2048D`).
+  - Reference proof from `bahira/xeno`: **`Jeeves-Small-95M (576D) ↔ LFM3-1.7B (2048D)`** achieves **`95.1%` Top-10 (`390/410` unseen tokens, `51.5%` Top-1, `orth_err=1.158e-13`)** with **0 index rebuild**.
+  - Pure-Python stdlib verification (`tests/test_plato_donor_bridge.py`): `16→24` (`s=1.85`, `orth_err=3.33e-15`, `cos=1.0`, `100%` Top-1 vs `6.25%` raw) and `24→16` (`s=0.72`, `orth_err=1.55e-15`, `cos=1.0`, `100%` Top-1 vs `3.13%` raw).
+- **What it does *not* do magically:** copying raw FFN/attention weights from a different architecture directly into a `B243` model fails without adaptation; **`transplant_shared_vocab_embeddings()`** provides clean SVD-projected shared-vocabulary **warm-start initialization** (tested A/B in Colab **Track 5**), while **Adjoint Plato's Key** gives immediate **zero-rebuild cross-model latent retrieval**.
 
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 
