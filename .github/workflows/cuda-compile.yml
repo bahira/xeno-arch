@@ -5,17 +5,21 @@ on:
     paths:
       - 'native/b12_boltzmann_cuda.cu'
       - 'native/xib4_dgx_spark_suite.cu'
+      - 'native/xeno_fast_formats_cuda.cu'
       - 'native/dgx_spark_bench.sh'
       - 'native/run_all_dgx_spark.sh'
       - 'notebooks/T4_Portfolio_GPU_Suite.ipynb'
+      - 'notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb'
       - '.github/workflows/cuda-compile.yml'
   pull_request:
     paths:
       - 'native/b12_boltzmann_cuda.cu'
       - 'native/xib4_dgx_spark_suite.cu'
+      - 'native/xeno_fast_formats_cuda.cu'
       - 'native/dgx_spark_bench.sh'
       - 'native/run_all_dgx_spark.sh'
       - 'notebooks/T4_Portfolio_GPU_Suite.ipynb'
+      - 'notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb'
       - '.github/workflows/cuda-compile.yml'
   workflow_dispatch:
 
@@ -29,24 +33,28 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Validate T4_Portfolio_GPU_Suite.ipynb JSON and Python cell syntax
+      - name: Validate Colab notebooks JSON and Python cell syntax
         run: |
           python3 - <<'PYEOF'
           import ast, json
           from pathlib import Path
 
-          nb_path = Path("notebooks/T4_Portfolio_GPU_Suite.ipynb")
-          nb = json.loads(nb_path.read_text(encoding="utf-8"))
-          assert nb["nbformat"] == 4, f"Expected nbformat 4, got {nb['nbformat']}"
-          assert nb["metadata"]["colab"]["gpuType"] == "T4"
-          code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
-          assert len(code_cells) >= 10
-          for idx, cell in enumerate(code_cells):
-              src = "".join(cell["source"]) if isinstance(cell["source"], list) else cell["source"]
-              ast.parse(src, filename=f"{nb_path}:code_cell_{idx}")
-          print(f"OK: {nb_path} valid nbformat=4 with {len(code_cells)} syntactically valid code cells.")
+          for nb_str in (
+              "notebooks/T4_Portfolio_GPU_Suite.ipynb",
+              "notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb",
+          ):
+              nb_path = Path(nb_str)
+              nb = json.loads(nb_path.read_text(encoding="utf-8"))
+              assert nb["nbformat"] == 4, f"Expected nbformat 4 in {nb_path}"
+              assert nb["metadata"]["colab"]["gpuType"] == "T4"
+              code_cells = [c for c in nb["cells"] if c["cell_type"] == "code"]
+              assert len(code_cells) >= 6
+              for idx, cell in enumerate(code_cells):
+                  src = "".join(cell["source"]) if isinstance(cell["source"], list) else cell["source"]
+                  ast.parse(src, filename=f"{nb_path}:code_cell_{idx}")
+              print(f"OK: {nb_path} valid nbformat=4 with {len(code_cells)} syntactically valid code cells.")
           PYEOF
-      - name: Compile b12_boltzmann_cuda.cu and xib4_dgx_spark_suite.cu with nvcc (sm_75 / sm_80 / sm_90 / PTX compute_90)
+      - name: Compile CUDA suites with nvcc (sm_75 / sm_80 / sm_90 / PTX compute_90)
         run: |
           docker run --rm -v "$PWD:/w" -w /w nvidia/cuda:12.4.0-devel-ubuntu22.04 bash -c "
             set -e
@@ -69,5 +77,14 @@ jobs:
               --ptxas-options=-v \
               -Xcompiler -Wall,-Wextra \
               native/xib4_dgx_spark_suite.cu -o /tmp/xib4_dgx_spark_suite
-            ls -lh /tmp/b12_boltzmann_cuda /tmp/xib4_dgx_spark_suite
+            echo '=== xeno_fast_formats_cuda.cu ==='
+            nvcc -O3 -std=c++17 \
+              -gencode arch=compute_75,code=sm_75 \
+              -gencode arch=compute_80,code=sm_80 \
+              -gencode arch=compute_90,code=sm_90 \
+              -gencode arch=compute_90,code=compute_90 \
+              --ptxas-options=-v \
+              -Xcompiler -Wall,-Wextra \
+              native/xeno_fast_formats_cuda.cu -o /tmp/xeno_fast_formats_cuda
+            ls -lh /tmp/b12_boltzmann_cuda /tmp/xib4_dgx_spark_suite /tmp/xeno_fast_formats_cuda
           "
