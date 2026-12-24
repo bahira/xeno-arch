@@ -17,7 +17,7 @@ Novel silicon-native neuro-symbolic AI architectures and a 7-axis intelligence b
 - **`omega-inference`**: Certified `SuperPage` interval-pruned top-$k$ router (`superpage.py`).
 - **`kernel-forge`**: Exact rational Bernstein-hull interval certificates (`bernstein.py`, `interval.py`, Lean 4 `v4.16.0` verified).
 - **`xeno-osfs`**: `CRC32C` + GF(2) `xeno_crc32c_heal_4bytes` 4-byte burst recovery (`xeno_crc32c_heal.h`) and lossless BF16 `XBT1` LUT16 tile packing.
-- **`xpv4-quantum-d128`**: Zero-materialization Ising Branch-and-Bound (`O(NQ)` RAM) + Edmundson-Madansky `THERMO_CERTIFIED(ε)` free-energy refinement (`B11`).
+- **`xpv4-quantum-d128`**: Zero-materialization Ising Branch-and-Bound (`O(NQ)` RAM) + Edmundson-Madansky `THERMO_CERTIFIED(ε)` free-energy refinement (`B11`) and zero-MCMC exact Boltzmann sampler (`B12 OMEGA-BOLTZMANN`).
 
 ## Architectures
 
@@ -136,9 +136,9 @@ Total runtime: **`7.613 s`** (`33/33` `pytest` PASS in `xeno-arch`, `157/157` in
 | **`HandbookFsm` + Loop** | $E=\infty$ masking (`+50.0` bias) + 3-tier breaker | **`0.0`** disallowed prob, **`100%`** compliance, **`100%`** loops broken, **`0%`** FP, **`-85.5%`** tokens | Unmasked compliance `0.0%` |
 | **Lean 4 Bernstein** | `kernel-forge` (`feat/lean4-bernstein-export` @ `5b2c912`) | `exp_series` + cubic KAN + `xib4_gelu_hull` exported (no `sorry`/`axiom`), SHA-256 tamper rejected | **Verified by Lean 4 `v4.16.0` kernel in CI** ([run `51476383059`](https://github.com/bahira/xeno-arch/actions/runs/51476383059), 3/3 `LEAN4 KERNEL PASS`) |
 
-## XIB-v4: Top 11 Empirically Validated Breakthroughs (`B1–B11`)
+## XIB-v4: Top 12 Empirically Validated Breakthroughs (`B1–B12`)
 
-Every breakthrough ships with native C / XL v1.6, a **zero-import freestanding `wasm32` binary** (`12/12` `.wasm` modules = `198.94 KB` total, `0` imports), falsifiable negative controls, and automated `pytest` verification (**`43/43` PASS** across `xeno-arch`, incl. portable `B11` on both `x86_64` and `aarch64`).
+Every breakthrough ships with native C / XL v1.6, a **zero-import freestanding `wasm32` binary** (`12/12` `.wasm` modules = `212.81 KB` total, `0` imports), falsifiable negative controls, and automated `pytest` verification (**`45/45` PASS** across `xeno-arch`, incl. portable `B11`/`B12` on both `x86_64` and `aarch64`).
 
 | # | Breakthrough | Headline Measured Result | Negative Control / Parity | WASM32 |
 | :--- | :--- | :--- | :--- | ---: |
