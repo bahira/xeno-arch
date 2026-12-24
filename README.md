@@ -211,7 +211,21 @@ Raw artifact: [`results/t4_portfolio_results.json`](results/t4_portfolio_results
 | `Vaektor` `SE(3)` FP64 (`exp+log`) | `5.664 ms` | **`185.1 M-poses/s`** (`1M`) · `max_err=4.22e-15` · `orth=6.66e-16` · `det_err=7.77e-16` |
 | `kernel-forge` `LEAN4-TO-SASS` (`xib4_gelu`) | `2.277 ms` | **`7.37 Geval/s`** (`16.78M` pts) · `hull_violations=0` · **`max_cpu_gpu_diff=0.000e+00`** |
 | `xeno-lang` `t4_gpu_verify` + `reduce2pass` | `0.0115 ms` / `1.015 ms` (`67M`) | `vec_silu_big`: **`53.51×`** vs CPU · `reduce2pass`: **`85.46×`** (**`264.6 GB/s`**) |
-| `xeno-jepa` `MPPI` (`mask16` fix) | pending re-run | Fixed `0xFFFFFFFFu` half-warp shuffle deadlock on `sm_75` ITS (`0x0000FFFFu` / `0xFFFF0000u`) |
+| `xeno-jepa` `MPPI` (`mask16` fix) | `10.944 ms` (`91 Hz`) | **`1.39×`** (`22.82%` pruned, `drift=1.01e-6`; `pruned ? 1e30f : cost` fix pushed `e7bf726`) |
+
+### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` + `B243-DP4A`)
+
+Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `torch 2.14.1`).
+
+| Benchmark / Track | Format / Mode | Measured Metric |
+| :--- | :--- | :--- |
+| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`) | **`0.189 ms`** · **`732.7 eff-GB/s`** (**`2.79×`** BF16 `263.0 GB/s`) · `cos=0.999992` |
+| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`) | **`0.100 ms`** · **`402.7 eff-GB/s`** (**`1.58×`** BF16 `254.8 GB/s`) · `cos=0.999992` |
+| **Bench 0** `8320×8320` (pre register-only E2M1) | `XENO-FP4X` (`4.64 bpp`) vs `pure-FP4` | `cos=0.999699` vs `0.997273` (`1.285 ms` → upgraded to pure-reg `0B smem`) |
+| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | **`XBT1` lossless** | **`ratio=0.7506` (`12.01 bpp`)**, **`0.025%` exceptions**, `dPPL=0.000` |
+| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.2897` / `3.4505` / **`3.4227`** (`4.642 bpp`, coherent generation) |
+| **Track 2** `XENO-Mini 45M` (`TinyStories 6000`, `400` steps) | Baseline vs **`B243` STE + `B9` Lean4** | `val_ppl=208.12` (`27.2K tok/s`) vs **`257.26`** (`23.5K tok/s`, pre `std=0.02` init) |
+| **Track 2** Real `.b243` export (`1280×640`) | **`XENO-B243`** canonical v2 | `1,638,400 B` → **`163,840 B`** (**`10.0×`**, `1.60 bpp`, **`trit_mismatches=0`**) |
 
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 

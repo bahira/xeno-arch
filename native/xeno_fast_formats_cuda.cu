@@ -36,10 +36,16 @@
 __constant__ uint8_t d_lut243_pm[5][256]; /* plane-major signed int8 stored as uint8 */
 static uint8_t h_lut243_pm[5][256];
 
-__device__ __constant__ float d_e2m1_lut[16] = {
-     0.0f,  0.5f,  1.0f,  1.5f,  2.0f,  3.0f,  4.0f,  6.0f,
-    -0.0f, -0.5f, -1.0f, -1.5f, -2.0f, -3.0f, -4.0f, -6.0f
-};
+/* Pure-register exact IEEE-754 E2M1 decode (0 B shared memory, 0 bank conflicts). */
+__host__ __device__ static inline float e2m1_decode_reg(uint32_t c) {
+    uint32_t sign = (c & 8u) << 28;
+    uint32_t m = c & 7u;
+    uint32_t bits = (m >= 2u) ? (0x3F000000u + (m << 22)) : (m ? 0x3F000000u : 0u);
+    bits |= sign;
+    float f;
+    memcpy(&f, &bits, 4);
+    return f;
+}
 
 __host__ __device__ static inline float bf16_to_f32(uint16_t b) {
     uint32_t u = ((uint32_t)b) << 16;
@@ -131,6 +137,21 @@ static void init_and_selftest_b243(void) {
     }
     CUDA_CHECK(cudaMemcpyToSymbol(d_lut243_pm, h_lut243_pm, sizeof(h_lut243_pm)));
     printf("[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n");
+    static const float want_e2m1[16] = {
+         0.0f,  0.5f,  1.0f,  1.5f,  2.0f,  3.0f,  4.0f,  6.0f,
+        -0.0f, -0.5f, -1.0f, -1.5f, -2.0f, -3.0f, -4.0f, -6.0f
+    };
+    for (uint32_t c = 0u; c < 16u; ++c) {
+        float got = e2m1_decode_reg(c);
+        uint32_t gb = 0u, wb = 0u;
+        memcpy(&gb, &got, 4);
+        memcpy(&wb, &want_e2m1[c], 4);
+        if (gb != wb) {
+            fprintf(stderr, "E2M1 self-test FAIL at c=%u (got=%f want=%f)\n", c, got, want_e2m1[c]);
+            exit(1);
+        }
+    }
+    printf("[PASS] E2M1 pure-register decode 16/16 codes verified bit-exact\n");
 }
 
 /* ---------- Kernel 1: BF16 Baseline (16.0 bpp, uint2 + float4 coalesced) ---------- */
@@ -158,9 +179,9 @@ __global__ void k_bf16_gemv(float *__restrict__ out,
     if (lane == 0) out[row] = acc;
 }
 
-/* ---------- Kernel 2: XENO-FP4X (4.6 bpp, single-pass per-32 E2M1 + inline CSR) ---------- */
+/* ---------- Kernel 2: XENO-FP4X (4.6 bpp, pure-register coalesced E2M1 + inline CSR) ---------- */
 __global__ void k_xeno_fp4x_gemv(float *__restrict__ out,
-                                 const uint4 *__restrict__ w_packed16,
+                                 const uint32_t *__restrict__ w_packed4,
                                  const uint16_t *__restrict__ micro_scales,
                                  const int *__restrict__ row_ptr,
                                  const uint16_t *__restrict__ out_col,
@@ -168,39 +189,32 @@ __global__ void k_xeno_fp4x_gemv(float *__restrict__ out,
                                  const float *__restrict__ x,
                                  int rows, int cols,
                                  int use_csr) {
-    __shared__ float s_e2m1[16];
-    if (threadIdx.x < 16) s_e2m1[threadIdx.x] = d_e2m1_lut[threadIdx.x];
-    __syncthreads();
-
     int row = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
     int lane = threadIdx.x & 31;
     if (row >= rows) return;
 
-    int n_grp = cols >> 5; /* cols / 32 */
-    const uint4 *wr = w_packed16 + (size_t)row * (size_t)n_grp;
+    int n8 = cols >> 3;   /* cols / 8 weights per uint32_t */
+    int n_grp = cols >> 5; /* cols / 32 weights per BF16 scale */
+    const uint32_t *wr = w_packed4 + (size_t)row * (size_t)n8;
     const uint16_t *sr = micro_scales + (size_t)row * (size_t)n_grp;
+    const float4 *x4 = reinterpret_cast<const float4 *>(x);
     float acc = 0.0f;
 
-    for (int g = lane; g < n_grp; g += 32) {
-        uint4 pack = wr[g];
-        uint32_t words[4] = {pack.x, pack.y, pack.z, pack.w};
-        float sc = bf16_to_f32(sr[g]);
-        const float4 *xg = reinterpret_cast<const float4 *>(x + (g << 5));
+    /* 100% coalesced 128 B/warp uint32_t loads + 0 B shared memory + 0 __syncthreads(). */
+    for (int g8 = lane; g8 < n8; g8 += 32) {
+        uint32_t wd = wr[g8];
+        float sc = bf16_to_f32(sr[g8 >> 2]);
+        float4 xv0 = x4[g8 * 2];
+        float4 xv1 = x4[g8 * 2 + 1];
         float bacc = 0.0f;
-        #pragma unroll
-        for (int wi = 0; wi < 4; ++wi) {
-            uint32_t wd = words[wi];
-            float4 xv0 = xg[wi * 2];
-            float4 xv1 = xg[wi * 2 + 1];
-            bacc = fmaf(s_e2m1[(wd      ) & 0xFu], xv0.x, bacc);
-            bacc = fmaf(s_e2m1[(wd >>  4) & 0xFu], xv0.y, bacc);
-            bacc = fmaf(s_e2m1[(wd >>  8) & 0xFu], xv0.z, bacc);
-            bacc = fmaf(s_e2m1[(wd >> 12) & 0xFu], xv0.w, bacc);
-            bacc = fmaf(s_e2m1[(wd >> 16) & 0xFu], xv1.x, bacc);
-            bacc = fmaf(s_e2m1[(wd >> 20) & 0xFu], xv1.y, bacc);
-            bacc = fmaf(s_e2m1[(wd >> 24) & 0xFu], xv1.z, bacc);
-            bacc = fmaf(s_e2m1[(wd >> 28) & 0xFu], xv1.w, bacc);
-        }
+        bacc = fmaf(e2m1_decode_reg( wd        & 0xFu), xv0.x, bacc);
+        bacc = fmaf(e2m1_decode_reg((wd >>  4) & 0xFu), xv0.y, bacc);
+        bacc = fmaf(e2m1_decode_reg((wd >>  8) & 0xFu), xv0.z, bacc);
+        bacc = fmaf(e2m1_decode_reg((wd >> 12) & 0xFu), xv0.w, bacc);
+        bacc = fmaf(e2m1_decode_reg((wd >> 16) & 0xFu), xv1.x, bacc);
+        bacc = fmaf(e2m1_decode_reg((wd >> 20) & 0xFu), xv1.y, bacc);
+        bacc = fmaf(e2m1_decode_reg((wd >> 24) & 0xFu), xv1.z, bacc);
+        bacc = fmaf(e2m1_decode_reg((wd >> 28) & 0xFu), xv1.w, bacc);
         acc = fmaf(sc, bacc, acc);
     }
 
@@ -425,8 +439,8 @@ static void run_shape(int rows, int cols, int iters) {
 
     /* Warmup + correctness */
     k_bf16_gemv<<<grid, tpb>>>(y_bf16, w_bf16, x, rows, cols);
-    k_xeno_fp4x_gemv<<<grid, tpb>>>(y_pure, w_fp4_pure, fp4_sc_pure, row_ptr, out_col, out_val, x, rows, cols, 0);
-    k_xeno_fp4x_gemv<<<grid, tpb>>>(y_fp4x, w_fp4_x, fp4_sc_x, row_ptr, out_col, out_val, x, rows, cols, 1);
+    k_xeno_fp4x_gemv<<<grid, tpb>>>(y_pure, reinterpret_cast<const uint32_t *>(w_fp4_pure), fp4_sc_pure, row_ptr, out_col, out_val, x, rows, cols, 0);
+    k_xeno_fp4x_gemv<<<grid, tpb>>>(y_fp4x, reinterpret_cast<const uint32_t *>(w_fp4_x), fp4_sc_x, row_ptr, out_col, out_val, x, rows, cols, 1);
     k_xeno_b243_dp4a_gemv<<<grid, tpb>>>(y_b243, w_b243, b243_sc, xq_i32, x_scale, rows, cols);
     CUDA_CHECK(cudaDeviceSynchronize());
 
@@ -445,12 +459,12 @@ static void run_shape(int rows, int cols, int iters) {
     CUDA_CHECK(cudaEventElapsedTime(&ms_bf16, ev0, ev1)); ms_bf16 /= (float)iters;
 
     CUDA_CHECK(cudaEventRecord(ev0));
-    for (int i = 0; i < iters; ++i) k_xeno_fp4x_gemv<<<grid, tpb>>>(y_pure, w_fp4_pure, fp4_sc_pure, row_ptr, out_col, out_val, x, rows, cols, 0);
+    for (int i = 0; i < iters; ++i) k_xeno_fp4x_gemv<<<grid, tpb>>>(y_pure, reinterpret_cast<const uint32_t *>(w_fp4_pure), fp4_sc_pure, row_ptr, out_col, out_val, x, rows, cols, 0);
     CUDA_CHECK(cudaEventRecord(ev1)); CUDA_CHECK(cudaEventSynchronize(ev1));
     CUDA_CHECK(cudaEventElapsedTime(&ms_pure, ev0, ev1)); ms_pure /= (float)iters;
 
     CUDA_CHECK(cudaEventRecord(ev0));
-    for (int i = 0; i < iters; ++i) k_xeno_fp4x_gemv<<<grid, tpb>>>(y_fp4x, w_fp4_x, fp4_sc_x, row_ptr, out_col, out_val, x, rows, cols, 1);
+    for (int i = 0; i < iters; ++i) k_xeno_fp4x_gemv<<<grid, tpb>>>(y_fp4x, reinterpret_cast<const uint32_t *>(w_fp4_x), fp4_sc_x, row_ptr, out_col, out_val, x, rows, cols, 1);
     CUDA_CHECK(cudaEventRecord(ev1)); CUDA_CHECK(cudaEventSynchronize(ev1));
     CUDA_CHECK(cudaEventElapsedTime(&ms_fp4x, ev0, ev1)); ms_fp4x /= (float)iters;
 

@@ -1,0 +1,147 @@
+{
+  "gpu_info": "Tesla T4, 7.5, 15360 MiB, 580.82.07",
+  "arch": "sm_75",
+  "amp_dtype": "torch.float16",
+  "nvcc": "Build cuda_13.0.r13.0/compiler.36424714_0",
+  "xeno_arch_sha": "1ba8f42",
+  "torch": "2.14.1+cu130",
+  "cuda_formats": {
+    "status": "PASS",
+    "ptxas": [
+      "ptxas info    : Compiling entry function '_Z21k_xeno_b243_dp4a_gemvPfPKjPKfPKifii' for 'sm_75'",
+      "ptxas info    : Used 45 registers, used 1 barriers, 1280 bytes smem, 396 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z16k_xeno_fp4x_gemvPfPK5uint4PKtPKiS4_PKfS8_iii' for 'sm_75'",
+      "ptxas info    : Used 63 registers, used 1 barriers, 64 bytes smem, 420 bytes cmem[0], 8 bytes cmem[2]",
+      "ptxas info    : Compiling entry function '_Z11k_bf16_gemvPfPKtPKfii' for 'sm_75'",
+      "ptxas info    : Used 37 registers, used 0 barriers, 384 bytes cmem[0]"
+    ],
+    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.158ms (254.8 GB/s)\n  pure-FP4  (4.50 bpp): 0.322ms (0.49x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.325ms (123.5 eff-GB/s, 0.48x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.100ms (40.3 raw-GB/s, 402.7 eff-GB/s, 1.58x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.526ms (263.0 GB/s)\n  pure-FP4  (4.50 bpp): 1.732ms (0.30x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 1.285ms (107.7 eff-GB/s, 0.41x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.189ms (73.3 raw-GB/s, 732.7 eff-GB/s, 2.79x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
+  },
+  "track1_qwen15b": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "eval_source": "builtin_fallback",
+    "eval_tokens": 6656,
+    "fp16_ppl": 3.2897,
+    "fp16_tok_s": 22.04,
+    "fp16_gen": " Memory bandwidth is the rate at which data can be transferred between a computer's CPU and its RAM. In the context of large language models (LLMs), this means that the speed at which information can ",
+    "xbt1_ratio": 0.7506,
+    "xbt1_bpp": 12.01,
+    "xbt1_exc_pct": 0.025,
+    "pure_fp4_ppl": 3.4505,
+    "pure_fp4_bpp": 4.5,
+    "pure_fp4_gen": " Memory bandwidth is a measure of the speed at which data can be transferred between the CPU and GPU, while LLMs generate text based on their internal models. As such, if the memory bandwidth is limit",
+    "xeno_fp4x_ppl": 3.4227,
+    "xeno_fp4x_bpp": 4.642,
+    "xeno_fp4x_gen": " Memory bandwidth is the rate at which data can be transferred between a computer's CPU and its main memory. In the context of large language models (LLMs), this means that the speed at which informat",
+    "s3_lmhead_raw": {
+      "exact_hits": 16,
+      "n_queries": 16,
+      "pruned_pct": 0.16849199663016007,
+      "n_pages": 4748,
+      "page_size": 32
+    },
+    "s3_lmhead_sorted": {
+      "exact_hits": 16,
+      "n_queries": 16,
+      "pruned_pct": 1.4532434709351305,
+      "n_pages": 4748,
+      "page_size": 32
+    },
+    "b6_freivalds_tag": "1c3cdb5a31b07440",
+    "b6_tamper_rejected": false
+  },
+  "track2_xeno_mini": {
+    "dataset": "TinyStories (6000 stories)",
+    "baseline": {
+      "mode": "baseline",
+      "params_total": 45447040,
+      "params_backbone": 13107200,
+      "steps": 400,
+      "tokens": 1638400,
+      "train_s": 60.13,
+      "train_tok_s": 27245.4,
+      "peak_vram_mb": 3315.8,
+      "final_val_loss": 5.3381,
+      "final_val_ppl": 208.12,
+      "curve": [
+        {
+          "step": 1,
+          "train_loss": 422.3416,
+          "val_loss": 360.5722
+        },
+        {
+          "step": 100,
+          "train_loss": 17.9943,
+          "val_loss": 17.7311
+        },
+        {
+          "step": 200,
+          "train_loss": 8.9227,
+          "val_loss": 8.2476
+        },
+        {
+          "step": 300,
+          "train_loss": 6.7074,
+          "val_loss": 6.068
+        },
+        {
+          "step": 400,
+          "train_loss": 5.2241,
+          "val_loss": 5.3381
+        }
+      ],
+      "sample": "Once upon a time, a little robot. She was a little girl. She was a little girl. She had a little girl. She was a little girl. She was a little girl. She was a little girl. She had a"
+    },
+    "xeno_native": {
+      "mode": "xeno",
+      "params_total": 45447040,
+      "params_backbone": 13107200,
+      "steps": 400,
+      "tokens": 1638400,
+      "train_s": 69.72,
+      "train_tok_s": 23498.7,
+      "peak_vram_mb": 3601.9,
+      "final_val_loss": 5.5501,
+      "final_val_ppl": 257.26,
+      "curve": [
+        {
+          "step": 1,
+          "train_loss": 437.2435,
+          "val_loss": 425.008
+        },
+        {
+          "step": 100,
+          "train_loss": 17.4068,
+          "val_loss": 16.5594
+        },
+        {
+          "step": 200,
+          "train_loss": 8.0409,
+          "val_loss": 7.8396
+        },
+        {
+          "step": 300,
+          "train_loss": 6.6256,
+          "val_loss": 6.198
+        },
+        {
+          "step": 400,
+          "train_loss": 5.5179,
+          "val_loss": 5.5501
+        }
+      ],
+      "sample": "Once upon a time, a little robot.                                       "
+    },
+    "b243_export_check": {
+      "shape": [
+        1280,
+        640
+      ],
+      "b243_bytes": 163840,
+      "bf16_bytes": 1638400,
+      "compression_vs_bf16": 10.0,
+      "bpp": 1.6,
+      "trit_mismatches": 0
+    }
+  }
+}
