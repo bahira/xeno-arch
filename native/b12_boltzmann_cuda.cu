@@ -145,16 +145,36 @@ __host__ __device__ static inline void recompute_field_ctx(const QtCtx *ctx, int
     }
 }
 
+__host__ __device__ static inline double eval_leaf_score_ctx(const QtCtx *ctx, int d, double c,
+                                                            const double *f, uint32_t m) {
+    int nq = ctx->nq;
+    int rem = nq - d;
+    double s = c;
+    double z[LEAF_REM];
+    for (int k = 0; k < rem; ++k) {
+        double zk = ((m >> k) & 1u) ? -1.0 : 1.0;
+        z[k] = zk;
+        s += f[d + k] * zk;
+    }
+    for (int k = 0; k < rem; ++k) {
+        for (int l = k + 1; l < rem; ++l) {
+            s -= ctx->Jo[d + k][d + l] * (z[k] * z[l]);
+        }
+    }
+    return s;
+}
+
 __host__ __device__ static inline double node_z_hi_mono_ctx(const QtCtx *ctx, int d, double c,
                                                             const double *f, uint64_t prefix,
                                                             double beta, double s_shift) {
+    (void)prefix;
     int nq = ctx->nq;
     int rem = nq - d;
     if (rem <= LEAF_REM) {
         double z = 0.0;
         uint32_t n_comp = 1u << rem;
         for (uint32_t m = 0; m < n_comp; ++m) {
-            double s = eval_perm_score_ctx(ctx, prefix | ((uint64_t)m << d));
+            double s = eval_leaf_score_ctx(ctx, d, c, f, m);
             z += exp(beta * (s - s_shift));
         }
         return z;
@@ -167,13 +187,13 @@ __host__ __device__ static inline double node_z_hi_mono_ctx(const QtCtx *ctx, in
 }
 
 static inline double node_z_lo_mono_h(const QtCtx *ctx, int d, double c,
-                                      uint64_t prefix, double beta, double s_shift) {
+                                      const double *f, double beta, double s_shift) {
     int rem = ctx->nq - d;
     if (rem <= LEAF_REM) {
         double z = 0.0;
         uint32_t n_comp = 1u << rem;
         for (uint32_t m = 0; m < n_comp; ++m) {
-            double s = eval_perm_score_ctx(ctx, prefix | ((uint64_t)m << d));
+            double s = eval_leaf_score_ctx(ctx, d, c, f, m);
             z += exp(beta * (s - s_shift));
         }
         return z;
@@ -276,9 +296,9 @@ static inline void neumaier_add(double *s, double *c, double x) {
 /* ---------- GPU Kernel: 1 thread = 1 exact zero-MCMC Boltzmann draw ---------- */
 
 __global__ void k_b12_omega_boltzmann(const B12Block *__restrict__ blocks,
-                                      const double *__restrict__ cdf,
+                                      const double *__restrict__ alias_prob,
+                                      const uint32_t *__restrict__ alias_idx,
                                       size_t n_blocks,
-                                      double Z_hi,
                                       double beta,
                                       double s_shift,
                                       uint64_t sample_seed,
@@ -296,22 +316,24 @@ __global__ void k_b12_omega_boltzmann(const B12Block *__restrict__ blocks,
 
     while (tries < max_tries) {
         tries++;
-        double target = u01_from_u64(splitmix_next(&rng)) * Z_hi;
-        size_t lo = 0u, hi = n_blocks - 1u;
-        while (lo < hi) {
-            size_t mid = lo + ((hi - lo) >> 1);
-            if (cdf[mid] <= target) lo = mid + 1u;
-            else hi = mid;
-        }
+        /* O(1) Walker-Vose Alias Table draw (replaces O(log B) CDF binary search). */
+        double u_blk = u01_from_u64(splitmix_next(&rng)) * (double)n_blocks;
+        size_t idx = (size_t)u_blk;
+        if (idx >= n_blocks) idx = n_blocks - 1u;
+        double frac = u_blk - (double)idx;
+        size_t lo = (frac < alias_prob[idx]) ? idx : (size_t)alias_idx[idx];
+
         B12Block blk = blocks[lo];
         double v = u01_from_u64(splitmix_next(&rng)) * blk.z_hi;
         int d = (int)blk.depth;
         double c_cur = blk.c;
         uint64_t p_cur = blk.prefix;
 
+        double f_cur[MAX_NQ];
+        recompute_field_ctx(&d_ctx, d, p_cur, f_cur);
+
         if (nq - d > LEAF_REM) {
-            double f_cur[MAX_NQ], f_child[MAX_NQ];
-            recompute_field_ctx(&d_ctx, d, p_cur, f_cur);
+            double f_child[MAX_NQ];
             int rejected = 0;
             while (nq - d > LEAF_REM) {
                 double c_l = c_cur + f_cur[d];
@@ -343,10 +365,10 @@ __global__ void k_b12_omega_boltzmann(const B12Block *__restrict__ blocks,
         int rem = nq - d;
         uint32_t n_comp = 1u << rem;
         for (uint32_t m = 0u; m < n_comp; ++m) {
-            uint64_t full = p_cur | ((uint64_t)m << d);
-            double sc = eval_perm_score_ctx(&d_ctx, full);
+            double sc = eval_leaf_score_ctx(&d_ctx, d, c_cur, f_cur, m);
             double w = exp(beta * (sc - s_shift));
             if (v < w) {
+                uint64_t full = p_cur | ((uint64_t)m << d);
                 out_samples[tid] = perm_to_orig_ctx(&d_ctx, full);
                 out_trials[tid] = tries;
                 out_gs_hit[tid] = (fabs(sc - s_shift) <= 1e-9) ? 1u : 0u;
@@ -358,6 +380,47 @@ __global__ void k_b12_omega_boltzmann(const B12Block *__restrict__ blocks,
     out_samples[tid] = 0ULL;
     out_trials[tid] = tries;
     out_gs_hit[tid] = 0u;
+}
+
+static void build_alias_table(const B12Block *blocks, size_t n, double Z_hi,
+                              double *alias_prob, uint32_t *alias_idx) {
+    double *scaled = (double *)malloc(n * sizeof(double));
+    uint32_t *small_st = (uint32_t *)malloc(n * sizeof(uint32_t));
+    uint32_t *large_st = (uint32_t *)malloc(n * sizeof(uint32_t));
+    if (!scaled || !small_st || !large_st) {
+        fprintf(stderr, "OOM in build_alias_table\n");
+        exit(1);
+    }
+    size_t sp = 0u, lp = 0u;
+    double inv_z = (Z_hi > 0.0) ? ((double)n / Z_hi) : 0.0;
+    for (size_t i = 0u; i < n; ++i) {
+        double p = blocks[i].z_hi * inv_z;
+        scaled[i] = p;
+        if (p < 1.0) small_st[sp++] = (uint32_t)i;
+        else large_st[lp++] = (uint32_t)i;
+    }
+    while (sp > 0u && lp > 0u) {
+        uint32_t s = small_st[--sp];
+        uint32_t l = large_st[--lp];
+        alias_prob[s] = scaled[s];
+        alias_idx[s] = l;
+        scaled[l] = (scaled[l] + scaled[s]) - 1.0;
+        if (scaled[l] < 1.0) small_st[sp++] = l;
+        else large_st[lp++] = l;
+    }
+    while (lp > 0u) {
+        uint32_t l = large_st[--lp];
+        alias_prob[l] = 1.0;
+        alias_idx[l] = l;
+    }
+    while (sp > 0u) {
+        uint32_t s = small_st[--sp];
+        alias_prob[s] = 1.0;
+        alias_idx[s] = s;
+    }
+    free(scaled);
+    free(small_st);
+    free(large_st);
 }
 
 static double host_ms(void) {
@@ -413,16 +476,14 @@ static void run_case(int nq, double beta, double eps, int max_nodes, int n_sampl
     size_t cap = (size_t)max_nodes * 2u + 64u;
     ThermoNode *hbuf = (ThermoNode *)malloc(cap * sizeof(ThermoNode));
     B12Block *blocks = nullptr;
-    double *cdf = nullptr;
     CUDA_CHECK(cudaMallocManaged(&blocks, cap * sizeof(B12Block)));
-    CUDA_CHECK(cudaMallocManaged(&cdf, cap * sizeof(double)));
 
     MaxHeap heap = {hbuf, 0, cap};
     size_t n_blocks = 0;
     double llo_s = 0.0, llo_c = 0.0, lhi_s = 0.0, lhi_c = 0.0;
     double hlo_s = 0.0, hlo_c = 0.0, hhi_s = 0.0, hhi_c = 0.0;
-    double rzlo = node_z_lo_mono_h(&ctx, 0, 0.0, 0ULL, beta, s_shift);
-    double rzhi = node_z_hi_mono_ctx(&ctx, 0, 0.0, f0, 0ULL, beta, s_shift);
+    double rzlo = node_z_lo_mono_h(&ctx, 0, 0.0, f0, beta, s_shift);
+    double rzhi = (nq <= LEAF_REM) ? rzlo : node_z_hi_mono_ctx(&ctx, 0, 0.0, f0, 0ULL, beta, s_shift);
     heap_push(&heap, {0ULL, 0, 0.0, rzlo, rzhi});
     neumaier_add(&hlo_s, &hlo_c, rzlo); neumaier_add(&hhi_s, &hhi_c, rzhi);
     int expanded = 1, iter = 0;
@@ -447,15 +508,16 @@ static void run_case(int nq, double beta, double eps, int max_nodes, int n_sampl
             double cc = cur.c + f_cur[cur.depth] * zd;
             uint64_t pc = bit ? (cur.prefix | (1ULL << cur.depth)) : cur.prefix;
             for (int j = nd; j < nq; ++j) f_child[j] = f_cur[j] - ctx.Jo[cur.depth][j] * zd;
-            double zlo = node_z_lo_mono_h(&ctx, nd, cc, pc, beta, s_shift);
-            double zhi = node_z_hi_mono_ctx(&ctx, nd, cc, f_child, pc, beta, s_shift);
             expanded++;
             if (nq - nd > LEAF_REM) {
+                double zlo = node_z_lo_mono_h(&ctx, nd, cc, f_child, beta, s_shift);
+                double zhi = node_z_hi_mono_ctx(&ctx, nd, cc, f_child, pc, beta, s_shift);
                 heap_push(&heap, {pc, (uint8_t)nd, cc, zlo, zhi});
                 neumaier_add(&hlo_s, &hlo_c, zlo); neumaier_add(&hhi_s, &hhi_c, zhi);
             } else {
-                blocks[n_blocks++] = {pc, cc, zhi, (uint32_t)nd, 0u};
-                neumaier_add(&llo_s, &llo_c, zlo); neumaier_add(&lhi_s, &lhi_c, zhi);
+                double zleaf = node_z_hi_mono_ctx(&ctx, nd, cc, f_child, pc, beta, s_shift);
+                blocks[n_blocks++] = {pc, cc, zleaf, (uint32_t)nd, 0u};
+                neumaier_add(&llo_s, &llo_c, zleaf); neumaier_add(&lhi_s, &lhi_c, zleaf);
             }
         }
     }
@@ -464,8 +526,14 @@ static void run_case(int nq, double beta, double eps, int max_nodes, int n_sampl
         blocks[n_blocks++] = {hn.prefix, hn.c, hn.z_hi, (uint32_t)hn.depth, 0u};
     }
     double zsum = 0.0, zcomp = 0.0;
-    for (size_t i = 0; i < n_blocks; ++i) { neumaier_add(&zsum, &zcomp, blocks[i].z_hi); cdf[i] = zsum + zcomp; }
-    double Z_hi = cdf[n_blocks - 1];
+    for (size_t i = 0; i < n_blocks; ++i) neumaier_add(&zsum, &zcomp, blocks[i].z_hi);
+    double Z_hi = zsum + zcomp;
+
+    double *alias_prob = nullptr;
+    uint32_t *alias_idx = nullptr;
+    CUDA_CHECK(cudaMallocManaged(&alias_prob, n_blocks * sizeof(double)));
+    CUDA_CHECK(cudaMallocManaged(&alias_idx, n_blocks * sizeof(uint32_t)));
+    build_alias_table(blocks, n_blocks, Z_hi, alias_prob, alias_idx);
     double build_ms = host_ms() - t0;
     free(hbuf);
 
@@ -480,7 +548,7 @@ static void run_case(int nq, double beta, double eps, int max_nodes, int n_sampl
     cudaEvent_t ev0, ev1;
     CUDA_CHECK(cudaEventCreate(&ev0)); CUDA_CHECK(cudaEventCreate(&ev1));
     CUDA_CHECK(cudaEventRecord(ev0));
-    k_b12_omega_boltzmann<<<grid, tpb>>>(blocks, cdf, n_blocks, Z_hi, beta, s_shift,
+    k_b12_omega_boltzmann<<<grid, tpb>>>(blocks, alias_prob, alias_idx, n_blocks, beta, s_shift,
                                          0xB12C0FFEE2026ULL, n_samples,
                                          samples, trials, gs_hits);
     CUDA_CHECK(cudaEventRecord(ev1));
@@ -522,21 +590,22 @@ static void run_case(int nq, double beta, double eps, int max_nodes, int n_sampl
     printf(" PASS\n");
 
     CUDA_CHECK(cudaEventDestroy(ev0)); CUDA_CHECK(cudaEventDestroy(ev1));
-    CUDA_CHECK(cudaFree(blocks)); CUDA_CHECK(cudaFree(cdf));
+    CUDA_CHECK(cudaFree(blocks));
+    CUDA_CHECK(cudaFree(alias_prob)); CUDA_CHECK(cudaFree(alias_idx));
     CUDA_CHECK(cudaFree(samples)); CUDA_CHECK(cudaFree(trials)); CUDA_CHECK(cudaFree(gs_hits));
 }
 
 int main(void) {
     cudaDeviceProp prop;
     CUDA_CHECK(cudaGetDeviceProperties(&prop, 0));
-    printf("=== B12 OMEGA-BOLTZMANN CUDA (DGX Spark / Blackwell) ===\n");
+    printf("=== B12 OMEGA-BOLTZMANN CUDA (Walker-Vose O(1) Alias + Incr Leaf) ===\n");
     printf("GPU: %s | sm_%d%d | SMs=%d | mem=%.1f GiB\n",
            prop.name, prop.major, prop.minor, prop.multiProcessorCount,
            (double)prop.totalGlobalMem / (1024.0 * 1024.0 * 1024.0));
 
     run_case(12, 2.0, 0.01, 4096, 1048576, 1);
-    run_case(20, 2.0, 0.05, 16384, 1048576, 0);
-    run_case(24, 2.0, 0.15, 32768, 1048576, 0);
+    run_case(20, 2.0, 0.05, 65536, 1048576, 0);
+    run_case(24, 2.0, 0.15, 262144, 1048576, 0);
     printf("B12-OMEGA-BOLTZMANN-CUDA: ALL CHECKS PASS\n");
     return 0;
 }
