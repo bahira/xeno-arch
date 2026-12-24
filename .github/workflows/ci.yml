@@ -121,6 +121,20 @@ jobs:
               print(f"[PASS] {p} (0 sorry / 0 axiom)")
           '
 
+      - name: Install elan and Lean 4 v4.16.0
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.16.0
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/lean" --version
+
+      - name: Type-check Lean 4 certificates with Lean 4 kernel
+        run: |
+          for f in results/lean4/*.lean; do
+            echo "Type-checking $f with $(lean --version)..."
+            lean "$f"
+            echo "[LEAN4 KERNEL PASS] $f"
+          done
+
       - name: Verify XIB-v4 JSON telemetry schema (B1..B10)
         run: |
           python -c '
