@@ -190,25 +190,26 @@ bash native/run_all_dgx_spark.sh
 
 CI compiles both `.cu` files with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_75` (T4), `sm_80`, `sm_90`, and forward-compatible PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
 
-### Verified Tesla T4 (`sm_75`, CUDA `13.0`, Driver `580.82.07`) Benchmark Results (`12/12 PASS`)
+### Verified Tesla T4 (`sm_75`, CUDA `13.0`, Driver `580.82.07`) Benchmark Results (`11/11` post-opt run; `xeno-jepa` `mask16` fix pushed)
 
 Raw artifact: [`results/t4_portfolio_results.json`](results/t4_portfolio_results.json).
 
-| Repo / Kernel | GPU Time | Key Verified Metric |
+| Repo / Kernel | GPU Time (post-opt) | Key Verified Metric (incl. vs pre-opt) |
 | :--- | :--- | :--- |
-| `xeno-arch` `B2 PHOTON-TROPICAL-FLASHATTN` | `0.606 ms` / `1.831 ms` | `T=16384`: **`25.98×`** (`99.61%` pruned) · `T=65536`: **`33.03×`** (`99.90%` pruned) · **`L_inf=0.000e+00`** |
-| `xeno-arch` `TERNLOG-NET` (`lop3.b32`) | `1.076 ms` | **`47.92 TGates/s`** (`16M` words × 32 rds) · `mismatches=0` |
+| `xeno-arch` `B12 OMEGA-BOLTZMANN` | `34.86` / `48.15` / **`87.89 ms`** | `NQ=12`: **`30.08 M/s`** (`3.85×`, `TVD=0.00356`) · `NQ=20`: **`21.78 M/s`** (`acc=90.51%`, **`21.0×`**) · `NQ=24`: **`11.93 M/s`** (`acc=74.19%`, **`262.7×`** vs `23.09 s`) |
+| `xeno-arch` `B2 PHOTON-TROPICAL-FLASHATTN` | `0.606 ms` / `1.862 ms` | `T=16384`: **`27.00×`** (`99.61%` pruned) · `T=65536`: **`36.15×`** (`99.90%` pruned) · **`L_inf=0.000e+00`** |
+| `xeno-arch` `TERNLOG-NET` (`lop3.b32`) | `1.133 ms` | **`45.51 TGates/s`** (`16M` words × 32 rds) · `mismatches=0` |
 | `xeno-arch` `B6 XENO-PROOF-GPU` | `<1 ms` | `det_tree_gemv b1==b64`: **`bit_diffs=0`** · `Freivalds F_{2^61-1}`: `honest=PASS`, `tamper_1bit=REJECTED` |
-| `xeno-arch` `NVFP4 + XBT1 Outlier Split` | `2.787 ms` | `4096×4096` (`0.299%` outliers): `pure_FP4 cos=0.984441` → **`split cos=0.999874`** |
-| `xeno-arch` `B12 OMEGA-BOLTZMANN` (pre-opt) | `134.271 ms` (`NQ=12`) | `NQ=12`: **`7.81 M-samples/s`** (`acc=98.14%`, `exact_TVD=0.00316`) |
-| `omega-inference` `OMEGA-LMHEAD` SuperPage | `1.075 ms` / `3.218 ms` | `V=32768`: **`2.45×`** (`99.90%`) · `V=152064 D=4096` (`1188 MiB`): **`10.51×`** (`99.98%`, `8/8`) |
-| `xpv4-quantum-d128` `HYBRID-C2C-QUANTUM` | `1.60` / `11.30` / `9.39 ms` | `NQ=28` (268M states): **`9.39 ms`** (`99.8093%` pruned, `500` nodes) |
-| `xeno-db` `S8-GPU PLATO-DB` | `1.636 ms` (`1M` traces) | `P8`: `16/16` (`0/16` unaligned) · `J-55`: `diff=0.00e+00` · `N=1M`: **`5.74×`** (`99.99%` pruned) |
-| `Vaektor` `SE(3)` FP64 (`exp+log`) | `5.641 ms` | **`185.9 M-poses/s`** (`1M`) · `max_err=4.22e-15` · `orth=6.66e-16` · `det_err=7.77e-16` |
-| `kernel-forge` `LEAN4-TO-SASS` (`xib4_gelu`) | `2.488 ms` | **`6.74 Geval/s`** (`16.78M` pts) · `hull_violations=0` · **`max_cpu_gpu_diff=0.000e+00`** |
-| `xeno-llamacpp` `XENO-B243` (`1.60 bpp`) | `1.063 ms` (`16384×8160`) | **`251.6 eff-GB/s`** (`1.04×` vs BF16 `242.8 GB/s`) · `ratio=0.100` (10× smaller) |
-| `xeno-lang` `t4_gpu_verify` + `reduce2pass` | `0.0108 ms` / `0.258 ms` | `vec_silu_big`: **`61.02×`** vs CPU · `reduce2pass`: **`87.06×`** (**`259.7 GB/s`**) |
-| `xeno-osfs` `XVM v6` · `xeno-jepa` `MPPI` (pre-opt) | `0.985 ms` / `12.114 ms` | `B9 err=4.47e-8`, `B4 3/3 healed`, `B6 EXACT` · `MPPI`: `83 Hz`, `drift=1.13e-6`, `exact_opt=1` |
+| `xeno-arch` `NVFP4 + XBT1 Outlier Split` | `2.738 ms` | `4096×4096` (`0.299%` outliers): `pure_FP4 cos=0.984441` → **`split cos=0.999874`** |
+| `xeno-osfs` `XVM v6` `XBT1` / `TCQ8` | **`0.584 ms`** / **`1.494 ms`** (`8192²`) | `XBT1`: **`229.8 eff-GB/s`** (`0.93×` BF16, **`1.69×`** vs pre-opt) · `TCQ8`: **`89.9 eff-GB/s`** (**`9.05×`** vs `13.52 ms`, `ratio=0.148`) · `B9/B4/B6 PASS` |
+| `xeno-llamacpp` `XENO-B243` (`1.60 bpp`) | **`0.091 ms`** / `0.839 ms` | `4096×4160`: **`373.8 eff-GB/s`** (**`1.53×`** BF16) · `16384×8160`: **`318.8 eff-GB/s`** (**`1.30×`** BF16) · `ratio=0.100` |
+| `omega-inference` `OMEGA-LMHEAD` SuperPage | `1.125 ms` / `2.996 ms` | `V=32768`: **`2.60×`** (`99.90%`) · `V=152064 D=4096` (`1188 MiB`): **`10.69×`** (`99.98%`, `8/8`) |
+| `xpv4-quantum-d128` `HYBRID-C2C-QUANTUM` | `1.89` / `18.95` / `14.16 ms` | `NQ=28` (268M states): **`14.16 ms`** (`99.8093%` pruned, `500` nodes) |
+| `xeno-db` `S8-GPU PLATO-DB` | `2.176 ms` (`1M` traces) | `P8`: `16/16` (`0/16` unaligned) · `J-55`: `diff=0.00e+00` · `N=1M`: **`5.28×`** (`99.99%` pruned) |
+| `Vaektor` `SE(3)` FP64 (`exp+log`) | `5.664 ms` | **`185.1 M-poses/s`** (`1M`) · `max_err=4.22e-15` · `orth=6.66e-16` · `det_err=7.77e-16` |
+| `kernel-forge` `LEAN4-TO-SASS` (`xib4_gelu`) | `2.277 ms` | **`7.37 Geval/s`** (`16.78M` pts) · `hull_violations=0` · **`max_cpu_gpu_diff=0.000e+00`** |
+| `xeno-lang` `t4_gpu_verify` + `reduce2pass` | `0.0115 ms` / `1.015 ms` (`67M`) | `vec_silu_big`: **`53.51×`** vs CPU · `reduce2pass`: **`85.46×`** (**`264.6 GB/s`**) |
+| `xeno-jepa` `MPPI` (`mask16` fix) | pending re-run | Fixed `0xFFFFFFFFu` half-warp shuffle deadlock on `sm_75` ITS (`0x0000FFFFu` / `0xFFFF0000u`) |
 
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 
