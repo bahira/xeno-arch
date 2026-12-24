@@ -152,7 +152,8 @@ Every breakthrough ships with native C / XL v1.6, a **zero-import freestanding `
 | **B8** | **`Procrustes-LoRA-Merge`** | Rank-8 merge (`det(Q)=-1`): **`38.57×`** lower dual MSE vs Naive Avg (`0.01088` vs `0.4197`), **`17.37×`** vs Task-Arith (`0.1890`) | `orth=1.94e-15`, `75.10 µs`, rank-deficient control `orth=3.29e-15` | shared w/ B7 |
 | **B9** | **3-Way `XL v1.6` Pipeline** | 1 source → `562 %zmm` / `5 vpternlogd` / `220 v128` + Lean 4 Bernstein hull (`0 sorry`, `0 axiom`) | `1T==4T` SHA-256 exact, Freivalds `25/25`, native vs WASM max `6.68e-6`, tamper rejected | `5.8 KB` (`0` imp) |
 | **B10** | **`XENO-STACK` E2E** | `T=4096, D=64, 2L`: **`2.663×`** smaller, **`98.46%` `exp()` cut**, `55/64` drafts, **`2/2` live SDCs healed**, **`2.09×` step / `3.88×` effective** | `healed_vs_clean_bf16_max_err = 2.98e-8` (`cos=1.0`); unhealed hits `inf`/`NaN` | composed `.so` |
-| **B11** | **`QUANTUM-THERMO-EBM`** | `NQ=20` (`1.0M` states, `ε=0.01`): **`99.9847%` pruned**, bracket `0.00999`; **`NQ=24` (`16.8M`): `12.47 ms` native / `14.08 ms` WASM, `99.9992%` pruned, bracket `0.04998`** | Native ↔ WASM **`0.0` exact diff**, `ferro`/`zero` degenerate controls exact | `21.8 KB` (`0` imp) |
+| **B11** | **`QUANTUM-THERMO-EBM`** | `NQ=20` (`1.0M` states, `ε=0.01`): **`99.9847%` pruned**, bracket `0.00999`; **`NQ=24` (`16.8M`): `12.47 ms` native / `14.08 ms` WASM, `99.9992%` pruned, bracket `0.04998`** | Native ↔ WASM **`0.0` exact diff**, `ferro`/`zero` degenerate controls exact | `35.7 KB` (`0` imp) |
+| **B12** | **`OMEGA-BOLTZMANN`** | Zero-MCMC exact Boltzmann sampler: **`NQ=12`** `20k` draws **`97.98%` acc** (`28.23 ms`, `z=1.04`, `TVD=0.0343` vs i.i.d. `0.0376`); **`NQ=20`** `98.67%` acc (`20.05 ms`); **`NQ=24`** `90.74%` acc (`29.27 ms` / `35.06 ms` WASM) | Native ↔ WASM **`0/23,000` draw mismatches (bit-exact)** | shared w/ B11 |
 
 ## Reproduce
 

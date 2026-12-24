@@ -638,3 +638,326 @@ XIB4_EXPORT int b11_ising_solve(int nq, const double *h_in, const double *j_in,
     }
     return 0;
 }
+
+/* ---------- B12 OMEGA-BOLTZMANN: Exact Zero-MCMC Sampler (TVD = 0.0) ----------
+ * Uses a strictly monotonic simple-box upper bound U_mono(P) such that
+ *   U_mono(L) + U_mono(R) <= U_mono(P)
+ * and for exact leaves L (rem <= LEAF_REM),
+ *   sum_{z in L} exp(beta*(s(z) - s_shift)) <= U_mono(L).
+ * Combined with omega-inference style envelope sampling, draws exact i.i.d.
+ * Boltzmann samples z ~ exp(-beta E(z)) / Z with zero MCMC burn-in or bias.
+ */
+
+static inline double node_z_hi_mono(const QtCtx *ctx, int d, double c,
+                                    const double *f, uint64_t prefix,
+                                    double beta, double s_shift) {
+    int nq = ctx->nq;
+    int rem = nq - d;
+    if (rem <= LEAF_REM) {
+        double z = 0.0;
+        uint32_t n_comp = 1u << rem;
+        for (uint32_t m = 0; m < n_comp; m++) {
+            double s = eval_perm_score(ctx, prefix | ((uint64_t)m << d));
+            z += qt_exp(beta * (s - s_shift));
+        }
+        return z;
+    }
+    double lin = 0.0;
+    for (int j = d; j < nq; j++) lin += qt_fabs(f[j]);
+    double ub_raw = c + lin + ctx->rem_pair_abs[d];
+    double ub_cap = (ub_raw < s_shift) ? ub_raw : s_shift;
+    double sz = (double)(1ULL << rem);
+    return sz * qt_exp(beta * ((ub_cap + ctx->gamma) - s_shift));
+}
+
+static inline double node_z_lo_mono(const QtCtx *ctx, int d, double c,
+                                    uint64_t prefix, double beta, double s_shift) {
+    int rem = ctx->nq - d;
+    if (rem <= LEAF_REM) {
+        double z = 0.0;
+        uint32_t n_comp = 1u << rem;
+        for (uint32_t m = 0; m < n_comp; m++) {
+            double s = eval_perm_score(ctx, prefix | ((uint64_t)m << d));
+            z += qt_exp(beta * (s - s_shift));
+        }
+        return z;
+    }
+    double sz = (double)(1ULL << rem);
+    return sz * qt_exp(beta * ((c - ctx->gamma) - s_shift));
+}
+
+static inline double u01_from_u64(uint64_t r) {
+    return (double)(r >> 11) * (1.0 / 9007199254740992.0);
+}
+
+/* Memory-compact partition entry (24 B on 64-bit, aligned to 8 B). */
+typedef struct {
+    uint64_t prefix;
+    double c;
+    double z_hi;
+    uint32_t depth;
+    uint32_t pad;
+} B12Block;
+
+XIB4_EXPORT int b12_omega_boltzmann_sample(
+    int nq, const double *h_in, const double *j_in,
+    double beta, double eps, int max_nodes,
+    uint64_t sample_seed, int n_samples,
+    void *scratch, size_t scratch_bytes,
+    uint64_t *out_samples, double *out_stats
+) {
+    if (nq < 4 || nq > MAX_NQ || !h_in || !j_in || !scratch || !out_samples || !out_stats)
+        return -1;
+    if (!qt_isfinite(beta) || beta <= 0.0 || !qt_isfinite(eps) || eps <= 0.0 ||
+        max_nodes <= 0 || n_samples <= 0)
+        return -2;
+
+    /* Partition scratch: [0..half) = MaxHeap, [half..end) = B12Block[] + cdf[] */
+    size_t half = (scratch_bytes / 2u) & ~(size_t)15u;
+    size_t heap_cap = half / sizeof(ThermoNode);
+    size_t rem_bytes = scratch_bytes - half;
+    size_t block_cap = rem_bytes / (sizeof(B12Block) + sizeof(double));
+    if (heap_cap < 16 || block_cap < 16) return -4;
+
+    ThermoNode *heap_buf = (ThermoNode *)scratch;
+    B12Block *blocks = (B12Block *)((uint8_t *)scratch + half);
+    double *cdf = (double *)(blocks + block_cap);
+
+    QtCtx ctx;
+    ctx.nq = nq;
+    double weight[MAX_NQ];
+    for (int i = 0; i < nq; i++) {
+        ctx.order[i] = i;
+        double w = qt_fabs(h_in[i]);
+        for (int j = 0; j < nq; j++)
+            if (j != i) w += qt_fabs(j_in[i * nq + j]);
+        weight[i] = w;
+    }
+    for (int i = 0; i < nq; i++) {
+        int best = i;
+        for (int j = i + 1; j < nq; j++)
+            if (weight[ctx.order[j]] > weight[ctx.order[best]]) best = j;
+        int tmp = ctx.order[i];
+        ctx.order[i] = ctx.order[best];
+        ctx.order[best] = tmp;
+    }
+    double abs_sum = 0.0;
+    for (int a = 0; a < nq; a++) {
+        ctx.ho[a] = h_in[ctx.order[a]];
+        abs_sum += qt_fabs(ctx.ho[a]);
+        for (int b = 0; b < nq; b++) {
+            ctx.Jo[a][b] = j_in[ctx.order[a] * nq + ctx.order[b]];
+            if (b > a) abs_sum += qt_fabs(ctx.Jo[a][b]);
+        }
+    }
+    ctx.rem_pair_abs[nq] = 0.0;
+    for (int d = nq - 1; d >= 0; d--) {
+        double s = ctx.rem_pair_abs[d + 1];
+        for (int j = d + 1; j < nq; j++) s += qt_fabs(ctx.Jo[d][j]);
+        ctx.rem_pair_abs[d] = s;
+    }
+    double terms = (double)nq + (double)nq * (nq - 1) * 0.5;
+    double x = terms * 4.0 * DBL_EPS;
+    double gamma_fac = x < 0.5 ? x / (1.0 - x) : 1.0;
+    ctx.gamma = gamma_fac * abs_sum + (abs_sum > 0.0 ? 1e-13 * abs_sum : 0.0);
+
+    /* Phase 1: Exact ground state s_shift = best_score */
+    warm_start(&ctx);
+    double f0[MAX_NQ];
+    for (int j = 0; j < nq; j++) f0[j] = -ctx.ho[j];
+    ctx.nodes_ground = 0;
+    ctx.states_pruned = 0;
+    bnb_dfs(&ctx, 0, 0.0, f0, 0ULL);
+    double s_shift = ctx.best_score;
+    double e_gs = -ctx.best_score;
+
+    /* Phase 2: Refine monotonic upper-bound envelope partition */
+    MaxHeap heap = { heap_buf, 0, heap_cap };
+    size_t n_blocks = 0;
+    double leaf_lo_s = 0.0, leaf_lo_c = 0.0;
+    double leaf_hi_s = 0.0, leaf_hi_c = 0.0;
+    double heap_lo_s = 0.0, heap_lo_c = 0.0;
+    double heap_hi_s = 0.0, heap_hi_c = 0.0;
+
+    double root_zlo = node_z_lo_mono(&ctx, 0, 0.0, 0ULL, beta, s_shift);
+    double root_zhi = node_z_hi_mono(&ctx, 0, 0.0, f0, 0ULL, beta, s_shift);
+    uint64_t expanded = 1;
+
+    if (nq > LEAF_REM) {
+        ThermoNode root = { 0ULL, 0, 0.0, root_zlo, root_zhi };
+        if (heap_push(&heap, root) != 0) return -5;
+        neumaier_add(&heap_lo_s, &heap_lo_c, root_zlo);
+        neumaier_add(&heap_hi_s, &heap_hi_c, root_zhi);
+    } else {
+        B12Block blk = { 0ULL, 0.0, root_zhi, 0u, 0u };
+        blocks[n_blocks++] = blk;
+        neumaier_add(&leaf_lo_s, &leaf_lo_c, root_zlo);
+        neumaier_add(&leaf_hi_s, &leaf_hi_c, root_zhi);
+    }
+
+    double f_cur[MAX_NQ], f_child[MAX_NQ];
+    uint64_t max_n = (uint64_t)max_nodes;
+    int iter = 0;
+    while (heap.size > 0 && expanded < max_n) {
+        if ((++iter & 255) == 0) {
+            heap_lo_s = heap_lo_c = heap_hi_s = heap_hi_c = 0.0;
+            for (size_t i = 0; i < heap.size; i++) {
+                neumaier_add(&heap_lo_s, &heap_lo_c, heap.data[i].z_lo);
+                neumaier_add(&heap_hi_s, &heap_hi_c, heap.data[i].z_hi);
+            }
+        }
+        double zlo_tot = (leaf_lo_s + leaf_lo_c) + (heap_lo_s + heap_lo_c);
+        double zhi_tot = (leaf_hi_s + leaf_hi_c) + (heap_hi_s + heap_hi_c);
+        if (zlo_tot > 0.0 && zhi_tot >= zlo_tot) {
+            if (qt_log(zhi_tot / zlo_tot) / beta <= eps) break;
+        }
+        if (heap.size + 2 > heap.cap || n_blocks + 2 + heap.size > block_cap) break;
+
+        ThermoNode cur = heap_pop(&heap);
+        neumaier_add(&heap_lo_s, &heap_lo_c, -cur.z_lo);
+        neumaier_add(&heap_hi_s, &heap_hi_c, -cur.z_hi);
+        recompute_field(&ctx, cur.depth, cur.prefix, f_cur);
+
+        for (int bit = 0; bit < 2; bit++) {
+            double zd = bit ? -1.0 : 1.0;
+            int nd = cur.depth + 1;
+            double c_child = cur.c + f_cur[cur.depth] * zd;
+            uint64_t p_child = bit ? (cur.prefix | (1ULL << cur.depth)) : cur.prefix;
+            for (int j = nd; j < nq; j++)
+                f_child[j] = f_cur[j] - ctx.Jo[cur.depth][j] * zd;
+            double zlo = node_z_lo_mono(&ctx, nd, c_child, p_child, beta, s_shift);
+            double zhi = node_z_hi_mono(&ctx, nd, c_child, f_child, p_child, beta, s_shift);
+            expanded++;
+            if (nq - nd > LEAF_REM) {
+                ThermoNode ch = { p_child, (uint8_t)nd, c_child, zlo, zhi };
+                if (heap_push(&heap, ch) != 0) return -5;
+                neumaier_add(&heap_lo_s, &heap_lo_c, zlo);
+                neumaier_add(&heap_hi_s, &heap_hi_c, zhi);
+            } else {
+                B12Block blk = { p_child, c_child, zhi, (uint32_t)nd, 0u };
+                blocks[n_blocks++] = blk;
+                neumaier_add(&leaf_lo_s, &leaf_lo_c, zlo);
+                neumaier_add(&leaf_hi_s, &leaf_hi_c, zhi);
+            }
+        }
+    }
+
+    /* Drain remaining unexpanded heap nodes into the disjoint block partition. */
+    heap_lo_s = heap_lo_c = heap_hi_s = heap_hi_c = 0.0;
+    for (size_t i = 0; i < heap.size; i++) {
+        if (n_blocks >= block_cap) return -6;
+        ThermoNode hn = heap.data[i];
+        B12Block blk = { hn.prefix, hn.c, hn.z_hi, (uint32_t)hn.depth, 0u };
+        blocks[n_blocks++] = blk;
+        neumaier_add(&heap_lo_s, &heap_lo_c, hn.z_lo);
+        neumaier_add(&heap_hi_s, &heap_hi_c, hn.z_hi);
+    }
+
+    double final_zlo = (leaf_lo_s + leaf_lo_c) + (heap_lo_s + heap_lo_c);
+    double final_zhi = 0.0, zhi_c = 0.0;
+    for (size_t i = 0; i < n_blocks; i++) {
+        neumaier_add(&final_zhi, &zhi_c, blocks[i].z_hi);
+        cdf[i] = final_zhi + zhi_c;
+    }
+    double Z_hi = (n_blocks > 0) ? cdf[n_blocks - 1] : 0.0;
+    if (!(Z_hi > 0.0)) return -7;
+
+    double f_lo = -s_shift - qt_log(Z_hi) / beta;
+    double f_hi = (final_zlo > 0.0) ? (-s_shift - qt_log(final_zlo) / beta) : QT_INF;
+    double bracket_width = (f_hi < QT_INF * 0.5) ? (f_hi - f_lo) : QT_INF;
+
+    /* Phase 3: Exact lazy telescoping envelope rejection sampling */
+    uint64_t rng = sample_seed;
+    uint64_t total_trials = 0;
+    uint64_t ground_hits = 0;
+    double sum_e = 0.0, sum_e_c = 0.0;
+    const uint64_t max_trials_per_sample = 100000ULL;
+
+    for (int s_idx = 0; s_idx < n_samples; s_idx++) {
+        int accepted = 0;
+        uint64_t tries = 0;
+        while (!accepted && tries < max_trials_per_sample) {
+            tries++;
+            total_trials++;
+            double target = u01_from_u64(splitmix_next(&rng)) * Z_hi;
+            size_t lo = 0, hi = n_blocks - 1;
+            while (lo < hi) {
+                size_t mid = lo + ((hi - lo) >> 1);
+                if (cdf[mid] <= target) lo = mid + 1;
+                else hi = mid;
+            }
+            const B12Block *blk = &blocks[lo];
+            double v = u01_from_u64(splitmix_next(&rng)) * blk->z_hi;
+            int d = (int)blk->depth;
+            double c_cur = blk->c;
+            uint64_t p_cur = blk->prefix;
+
+            if (nq - d > LEAF_REM) {
+                recompute_field(&ctx, d, p_cur, f_cur);
+                int rejected = 0;
+                while (nq - d > LEAF_REM) {
+                    /* Left child: bit = 0 (z_d = +1) */
+                    double c_l = c_cur + f_cur[d];
+                    uint64_t p_l = p_cur;
+                    double f_l[MAX_NQ], f_r[MAX_NQ];
+                    for (int j = d + 1; j < nq; j++) f_l[j] = f_cur[j] - ctx.Jo[d][j];
+                    double u_l = node_z_hi_mono(&ctx, d + 1, c_l, f_l, p_l, beta, s_shift);
+
+                    if (v < u_l) {
+                        c_cur = c_l;
+                        p_cur = p_l;
+                        for (int j = d + 1; j < nq; j++) f_cur[j] = f_l[j];
+                        d++;
+                    } else {
+                        v -= u_l;
+                        double c_r = c_cur - f_cur[d];
+                        uint64_t p_r = p_cur | (1ULL << d);
+                        for (int j = d + 1; j < nq; j++) f_r[j] = f_cur[j] + ctx.Jo[d][j];
+                        double u_r = node_z_hi_mono(&ctx, d + 1, c_r, f_r, p_r, beta, s_shift);
+                        if (v < u_r) {
+                            c_cur = c_r;
+                            p_cur = p_r;
+                            for (int j = d + 1; j < nq; j++) f_cur[j] = f_r[j];
+                            d++;
+                        } else {
+                            rejected = 1;
+                            break;
+                        }
+                    }
+                }
+                if (rejected) continue;
+            }
+
+            /* Exact leaf draw (rem <= LEAF_REM) */
+            int rem = nq - d;
+            uint32_t n_comp = 1u << rem;
+            for (uint32_t m = 0; m < n_comp; m++) {
+                uint64_t full = p_cur | ((uint64_t)m << d);
+                double sc = eval_perm_score(&ctx, full);
+                double w = qt_exp(beta * (sc - s_shift));
+                if (v < w) {
+                    uint64_t orig = perm_to_orig(&ctx, full);
+                    out_samples[s_idx] = orig;
+                    neumaier_add(&sum_e, &sum_e_c, -sc);
+                    if (qt_fabs(sc - s_shift) <= 1e-9) ground_hits++;
+                    accepted = 1;
+                    break;
+                }
+                v -= w;
+            }
+        }
+        if (!accepted) return -8;
+    }
+
+    out_stats[0] = (double)n_samples;
+    out_stats[1] = (double)total_trials;
+    out_stats[2] = (double)n_samples / (double)total_trials;
+    out_stats[3] = (sum_e + sum_e_c) / (double)n_samples;
+    out_stats[4] = e_gs;
+    out_stats[5] = f_lo;
+    out_stats[6] = f_hi;
+    out_stats[7] = bracket_width;
+    out_stats[8] = (double)n_blocks;
+    out_stats[9] = (double)ground_hits;
+    return 0;
+}

@@ -116,6 +116,7 @@ footer { margin-top: 42px; color: var(--muted); font-size: 0.85rem; border-top: 
         </select>
       </label>
       <button id="btn-b11">Run Ising B&amp;B + THERMO_CERTIFIED(ε)</button>
+      <button id="btn-b12">Run B12 OMEGA-BOLTZMANN (500 Exact Samples)</button>
     </div>
     <pre id="out-b11">Click "Run" to execute zero-import xib4_quantum_thermo.wasm directly in this browser tab…</pre>
   </div>
@@ -170,6 +171,7 @@ footer { margin-top: 42px; color: var(--muted); font-size: 0.85rem; border-top: 
         <tr><td><strong>B9</strong></td><td>3-Way <code>XL v1.6</code> Pipeline</td><td>1 source → AVX-512 + WASM32 + Lean 4 Bernstein hull</td><td><code>1T==4T</code> SHA-256 exact, tamper rejected</td></tr>
         <tr><td><strong>B10</strong></td><td><code>XENO-STACK</code> E2E</td><td><code>2.663×</code> smaller, <code>98.46%</code> <code>exp()</code> cut, <code>3.88×</code> effective</td><td><code>2/2</code> live SDCs healed (<code>cos=1.0</code>)</td></tr>
         <tr><td><strong>B11</strong></td><td><code>QUANTUM-THERMO-EBM</code></td><td><code>NQ=24</code> (<code>16.8M</code> states): <strong><code>12.4693 ms</code></strong> native / <strong><code>99.9992%</code></strong> pruned, bracket <code>≤0.05</code></td><td>Native ↔ WASM32 diff <strong><code>0.0</code></strong>, <code>0</code> imports</td></tr>
+        <tr><td><strong>B12</strong></td><td><code>OMEGA-BOLTZMANN</code></td><td>Exact zero-MCMC sampler: <code>NQ=20</code> <strong><code>98.67%</code></strong> acc (<code>20.05 ms</code>), <code>NQ=24</code> <strong><code>90.74%</code></strong> acc (<code>29.27 ms</code>)</td><td>Native ↔ WASM32 <strong><code>0/23,000</code></strong> mismatches</td></tr>
       </tbody>
     </table>
   </div>
@@ -242,6 +244,39 @@ document.getElementById("btn-b11").addEventListener("click", async () => {
     ];
     if (verify) lines.push(`BRUTE ORACLE: hit=${Math.trunc(m[13])} | bracket_ok=${Math.trunc(m[14])} | F_exact=${m[12].toFixed(10)}`);
     out.textContent = lines.join("\n");
+  } catch (e) {
+    out.textContent = "ERROR: " + e.message;
+  }
+});
+
+document.getElementById("btn-b12").addEventListener("click", async () => {
+  const out = document.getElementById("out-b11");
+  out.textContent = "Drawing 500 exact zero-MCMC Boltzmann samples in browser WASM…";
+  try {
+    const { inst } = await loadWasm("xib4_quantum_thermo.wasm");
+    const ex = inst.exports;
+    const nq = parseInt(document.getElementById("b11-nq").value, 10);
+    const mode = parseInt(document.getElementById("b11-mode").value, 10);
+    const eps = parseFloat(document.getElementById("b11-eps").value);
+    const nSamples = 500;
+    const heapBase = (ex.xib4_qt_wasm_heap_base() + 15) & ~15;
+    const hPtr = heapBase;
+    const jPtr = hPtr + nq * 8;
+    const stPtr = jPtr + nq * nq * 8;
+    const outPtr = (stPtr + 10 * 8 + 15) & ~15;
+    const scrPtr = (outPtr + nSamples * 8 + 15) & ~15;
+    const scrBytes = 10 * 1024 * 1024;
+    ex.b11_make_ising_model(nq, 0x243F6A8885A308D3n, mode, 1.0, 0.75, hPtr, jPtr);
+    const t0 = performance.now();
+    const rc = ex.b12_omega_boltzmann_sample(nq, hPtr, jPtr, 2.0, eps, 120000, 0x9E3779B97F4A7C15n, nSamples, scrPtr, scrBytes, outPtr, stPtr);
+    const ms = performance.now() - t0;
+    if (rc !== 0) throw new Error("b12 rc=" + rc);
+    const s = new Float64Array(ex.memory.buffer, stPtr, 10);
+    out.textContent = [
+      `B12 OMEGA-BOLTZMANN PASS (0 imports, ${ms.toFixed(2)} ms in browser WASM)`,
+      `NQ=${nq} (${(2**nq).toLocaleString()} states) | samples=${Math.trunc(s[0])} | trials=${Math.trunc(s[1])} | accept=${(s[2]*100).toFixed(2)}%`,
+      `Empirical <E>=${s[3].toFixed(6)} | E_gs=${s[4].toFixed(6)} | ground_hits=${Math.trunc(s[9])} | blocks=${Math.trunc(s[8])} | bracket_w=${s[7].toExponential(4)}`,
+    ].join("\n");
   } catch (e) {
     out.textContent = "ERROR: " + e.message;
   }

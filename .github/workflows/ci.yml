@@ -93,10 +93,10 @@ jobs:
           console.log(`ALL ${files.length} WASM MODULES ZERO-IMPORT (${total} B)`);
           '
 
-      - name: Rebuild and verify B11 QUANTUM-THERMO-EBM (portable C11 + WASM32)
+      - name: Rebuild and verify B11 & B12 QUANTUM-THERMO / OMEGA-BOLTZMANN (portable C11 + WASM32)
         run: |
           gcc -O3 -shared -fPIC -std=c11 -Wall -Wextra -Werror native/xib4_quantum_thermo.c -o native/libxib4_quantum_thermo.so
-          python -m pytest -v tests/test_b11_quantum_thermo.py
+          python -m pytest -v tests/test_b11_quantum_thermo.py tests/test_b12_omega_boltzmann.py
 
       - name: Verify Lean 4 certificates (0 sorry / 0 axiom)
         run: |
@@ -190,7 +190,7 @@ jobs:
           }
           console.log(`ARM64 PASS: ${files.length}/${files.length} WASM modules have 0 imports`);
           '
-      - name: Rebuild and verify B11 QUANTUM-THERMO-EBM on aarch64
+      - name: Rebuild and verify B11 & B12 QUANTUM-THERMO / OMEGA-BOLTZMANN on aarch64
         run: |
           gcc -O3 -mcpu=native -shared -fPIC -std=c11 -Wall -Wextra -Werror native/xib4_quantum_thermo.c -o native/libxib4_quantum_thermo.so
-          python -m pytest -v tests/test_b11_quantum_thermo.py
+          python -m pytest -v tests/test_b11_quantum_thermo.py tests/test_b12_omega_boltzmann.py
