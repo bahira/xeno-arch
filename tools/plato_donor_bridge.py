@@ -442,8 +442,19 @@ def adjoint_retrieve(
 
 # ---------- Donor tensor transplant (PyTorch fast-path) ----------
 
-def project_donor_matrix_svd(W_donor: Any, d_target: int, target_std: float = 0.02) -> Any:
-    """Project donor matrix (N, d_donor) -> (N, d_target) via orthogonal SVD subspace."""
+def project_donor_matrix_svd(
+    W_donor: Any,
+    d_target: int,
+    target_std: float = 0.02,
+    whiten_alpha: float = 0.5,
+    row_rms_match: bool = True,
+) -> Any:
+    """Project donor matrix (N, d_donor) -> (N, d_target) via orthogonal SVD subspace.
+
+    Applies deterministic random subsampling (avoids vocabulary-prefix bias),
+    optional spectral equalization (s ** -whiten_alpha), and exact per-row RMS
+    matching so transplanted tokens sit on the same sphere as random init tokens.
+    """
     import torch
 
     W = W_donor.detach().float()
@@ -452,12 +463,25 @@ def project_donor_matrix_svd(W_donor: Any, d_target: int, target_std: float = 0.
         out = W.clone()
     elif d_in > d_target:
         Wc = W - W.mean(dim=0, keepdim=True)
-        # Compact SVD on covariance for speed when N >> d_in
-        _, _, Vh = torch.linalg.svd(Wc[: min(n, 8192)], full_matrices=False)
+        n_sub = min(n, 8192)
+        if n > n_sub:
+            gen = torch.Generator(device="cpu").manual_seed(42)
+            sub_idx = torch.randperm(n, generator=gen)[:n_sub].to(device=Wc.device)
+            Wc_sub = Wc[sub_idx]
+        else:
+            Wc_sub = Wc
+        _, S, Vh = torch.linalg.svd(Wc_sub, full_matrices=False)
         out = Wc @ Vh[:d_target].T
+        if whiten_alpha > 0.0:
+            s0 = S[0].clamp(min=1e-8)
+            s_top = S[:d_target].clamp(min=1e-3 * s0)
+            out = out * (s_top ** (-whiten_alpha))
     else:
         pad = torch.zeros(n, d_target - d_in, dtype=W.dtype, device=W.device)
         out = torch.cat([W - W.mean(dim=0, keepdim=True), pad], dim=1)
+    if row_rms_match:
+        rms = out.pow(2).mean(dim=-1, keepdim=True).sqrt().clamp(min=1e-8)
+        return out * (target_std / rms)
     cur_std = out.std().clamp(min=1e-8)
     return out * (target_std / cur_std)
 
@@ -468,6 +492,8 @@ def transplant_shared_vocab_embeddings(
     donor_emb_weight: Any,
     donor_tokenizer: Any,
     target_std: float = 0.02,
+    whiten_alpha: float = 0.5,
+    row_rms_match: bool = True,
 ) -> dict[str, Any]:
     """Copy SVD-projected donor embeddings for exact shared vocabulary strings."""
     import torch
@@ -489,7 +515,14 @@ def transplant_shared_vocab_embeddings(
 
     d_idx = torch.tensor(shared_d_ids, dtype=torch.long, device=donor_emb_weight.device)
     t_idx = torch.tensor(shared_t_ids, dtype=torch.long, device=target_emb_weight.device)
-    proj = project_donor_matrix_svd(donor_emb_weight[d_idx], d_target, target_std=target_std)
+    proj = project_donor_matrix_svd(
+        donor_emb_weight[d_idx],
+        d_target,
+        target_std=target_std,
+        whiten_alpha=whiten_alpha,
+        row_rms_match=row_rms_match,
+    )
+    mean_row_rms = float(proj.pow(2).mean(dim=-1).sqrt().mean().item())
     with torch.no_grad():
         target_emb_weight[t_idx] = proj.to(device=target_emb_weight.device, dtype=target_emb_weight.dtype)
     return {
@@ -497,6 +530,9 @@ def transplant_shared_vocab_embeddings(
         "coverage_pct": round(100.0 * len(shared_t_ids) / max(target_emb_weight.shape[0], 1), 2),
         "d_donor": int(donor_emb_weight.shape[1]),
         "d_target": int(d_target),
+        "whiten_alpha": float(whiten_alpha),
+        "row_rms_match": bool(row_rms_match),
+        "mean_row_rms": round(mean_row_rms, 6),
     }
 
 

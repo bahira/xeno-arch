@@ -67,3 +67,43 @@ def test_rectangular_procrustes_and_plato_v1(tmp_path: Path, d_a: int, d_b: int,
     out.write_bytes(raw)
     with pytest.raises(ValueError, match="CRC32C"):
         pdb.load_plato_v1(out)
+
+
+def test_transplant_api_defaults() -> None:
+    import inspect
+
+    sig_proj = inspect.signature(pdb.project_donor_matrix_svd)
+    assert sig_proj.parameters["whiten_alpha"].default == 0.5
+    assert sig_proj.parameters["row_rms_match"].default is True
+    sig_tx = inspect.signature(pdb.transplant_shared_vocab_embeddings)
+    assert sig_tx.parameters["whiten_alpha"].default == 0.5
+    assert sig_tx.parameters["row_rms_match"].default is True
+
+
+def test_project_donor_matrix_svd_rms_and_whitening() -> None:
+    torch = pytest.importorskip("torch")
+    g = torch.Generator().manual_seed(123)
+    # Anisotropic donor embeddings: first 4 dims have huge variance
+    raw = torch.randn(128, 32, generator=g)
+    raw[:, :4] *= 15.0
+    proj = pdb.project_donor_matrix_svd(raw, d_target=16, target_std=0.02, whiten_alpha=0.5, row_rms_match=True)
+    assert proj.shape == (128, 16)
+    row_rms = proj.pow(2).mean(dim=-1).sqrt()
+    assert torch.allclose(row_rms, torch.full_like(row_rms, 0.02), atol=1e-5)
+
+    # Verify transplant returns new metadata keys
+    class _FakeTok:
+        def __init__(self, vocab: dict[str, int]):
+            self._v = vocab
+
+        def get_vocab(self) -> dict[str, int]:
+            return self._v
+
+    tgt = torch.zeros(20, 16)
+    tok_t = _FakeTok({f"t{i}": i for i in range(16)})
+    tok_d = _FakeTok({f"t{i}": i for i in range(16)})
+    info = pdb.transplant_shared_vocab_embeddings(tgt, tok_t, raw[:16], tok_d, target_std=0.02)
+    assert info["shared_tokens"] == 16
+    assert info["whiten_alpha"] == 0.5
+    assert info["row_rms_match"] is True
+    assert abs(info["mean_row_rms"] - 0.02) < 1e-4

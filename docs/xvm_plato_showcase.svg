@@ -85,13 +85,13 @@
   <text x="48" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">orth_err=1.158e-13 &#183; 0 rebuild</text>
 
   <rect x="260" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
-  <text x="276" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#3fb950">1,656 tok/s</text>
+  <text x="276" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#3fb950">1,657 tok/s</text>
   <text x="276" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XENO-Coder-Mini CUDA</text>
-  <text x="276" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">11.37x vs PyTorch (145.7 tok/s)</text>
+  <text x="276" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">12.94x vs PyTorch (128.0 tok/s)</text>
   <text x="276" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">40/40 (100%) exact token parity</text>
 
   <rect x="488" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
-  <text x="504" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#d2a8ff">2,415 tok/s</text>
+  <text x="504" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#d2a8ff">2,520 tok/s</text>
   <text x="504" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XVM-RR 8 Aggregate</text>
   <text x="504" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">1 read-only .xeno bank, 8 streams</text>
   <text x="504" y="350" font-family="Consolas, monospace" font-size="10" fill="#22d3ee">xvm-ring: 50% layer VRAM saved</text>
@@ -100,5 +100,5 @@
   <text x="732" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#58a6ff">7/7 (100%)</text>
   <text x="732" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">Valid JSON Tool Calls</text>
   <text x="732" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">4,000 Code+Agentic docs, 800 st.</text>
-  <text x="732" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">val_ppl=1.13 &#183; tamper_rej=True</text>
+  <text x="732" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">val_ppl=1.16 &#183; tamper_rej=True</text>
 </svg>
