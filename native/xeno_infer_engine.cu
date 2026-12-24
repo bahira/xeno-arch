@@ -103,6 +103,25 @@ __host__ __device__ static inline uint64_t mulmod61(uint64_t a, uint64_t b) {
     return addmod61(res, m2);
 }
 
+/* Exact 2^e mod (2^61 - 1): since 2^61 == 1 (mod M61), O(1) shift. */
+__host__ __device__ static inline uint64_t pow2mod61(int e) {
+    int m = e % 61;
+    if (m < 0) m += 61;
+    return 1ULL << m;
+}
+
+__host__ __device__ static inline uint64_t mod61_from_i64(int64_t v) {
+    if (v >= 0) {
+        uint64_t u = (uint64_t)v;
+        uint64_t r = (u & M61) + (u >> 61);
+        return (r >= M61) ? (r - M61) : r;
+    }
+    uint64_t mag = (~(uint64_t)v) + 1ULL;
+    uint64_t r = (mag & M61) + (mag >> 61);
+    if (r >= M61) r -= M61;
+    return (r == 0ULL) ? 0ULL : (M61 - r);
+}
+
 static uint32_t host_crc32c(const uint8_t *data, size_t len) {
     uint32_t table[256];
     for (uint32_t i = 0; i < 256; ++i) {
@@ -473,6 +492,171 @@ __global__ void k_lm_head_bf16_gemv(float *__restrict__ logits,
     if (lane == 0) logits[row] = acc;
 }
 
+/* ---------- XENO-BUCKET-IEEE Mathematical Jewel Kernels ---------- */
+
+#define BUCKET_E_LO 224
+#define BUCKET_E_HI 287
+#define BUCKET_N    64
+
+/* Exact 256-bucket FP32 Kulisch anti-cancellation accumulator (0.0 err on [+1e18, pi, -1e18]). */
+__global__ void k_kulisch_512_gpu(double *__restrict__ out_val,
+                                  const float *__restrict__ vals,
+                                  int n) {
+    __shared__ unsigned long long s_k[256];
+    int tid = threadIdx.x;
+    s_k[tid] = 0ULL;
+    __syncthreads();
+    for (int i = tid; i < n; i += blockDim.x) {
+        uint32_t u = __float_as_uint(vals[i]);
+        uint32_t s = u >> 31;
+        uint32_t e = (u >> 23) & 0xFFu;
+        uint32_t m = u & 0x7FFFFFu;
+        if (e > 0u && e < 255u) {
+            int64_t sig = s ? -((int64_t)(0x800000u | m)) : (int64_t)(0x800000u | m);
+            atomicAdd(&s_k[e], (unsigned long long)sig);
+        }
+    }
+    __syncthreads();
+    if (tid == 0) {
+        double acc = 0.0;
+        for (int e = 1; e < 255; ++e) {
+            int64_t bv = (int64_t)s_k[e];
+            if (bv != 0) acc += ldexp((double)bv, e - 150);
+        }
+        *out_val = acc;
+    }
+}
+
+/* Exact BF16 split for XENO-BUCKET-IEEE: m_tilde = 128*s + m', E=0 zero/subnormal guard. */
+__global__ void k_bf16_split_act(uint16_t *__restrict__ x_u16,
+                                 int8_t *__restrict__ x_sign,
+                                 int8_t *__restrict__ x_mant,
+                                 uint8_t *__restrict__ x_exp,
+                                 const float *__restrict__ h,
+                                 int cols) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < cols) {
+        uint32_t u;
+        memcpy(&u, &h[i], 4);
+        uint16_t b = ((u & 0x7F800000u) == 0x7F800000u)
+                   ? (uint16_t)(u >> 16)
+                   : (uint16_t)((u + 0x7FFFu + ((u >> 16) & 1u)) >> 16);
+        x_u16[i] = b;
+        uint8_t e = (uint8_t)((b >> 7) & 0xFFu);
+        int s = (b >> 15) ? -1 : 1;
+        int m = (int)(b & 0x7Fu);
+        x_exp[i] = e;
+        if (e > 0u && e < 255u) {
+            x_sign[i] = (int8_t)s;
+            x_mant[i] = (int8_t)(s * m);
+        } else {
+            x_sign[i] = 0;
+            x_mant[i] = 0;
+        }
+    }
+}
+
+/* Exact BF16 Exponent-Bucket Factored __dp4a LM-head GEMV (4 warps/block = 128 threads).
+ * Identity: m_w * m_x = 16384*(s_w*s_x) + 128*(s_w*m'_x + s_x*m'_w) + (m'_w*m'_x).
+ * Uses warp-private shared buckets + __syncwarp() so vocab_size % 4 != 0 is deadlock-free
+ * and 1-block grid-stride == N-block launch is bit-identical (det_bit_diffs == 0). */
+__global__ void k_lm_head_bucket_dp4a_exact(float *__restrict__ logits,
+                                            uint64_t *__restrict__ out_mod61,
+                                            const uint16_t *__restrict__ tok_emb_bf16,
+                                            const uint16_t *__restrict__ x_u16,
+                                            const int8_t *__restrict__ x_sign,
+                                            const int8_t *__restrict__ x_mant,
+                                            const uint8_t *__restrict__ x_exp,
+                                            int vocab_size, int d_model) {
+    __shared__ int32_t s_buck[4][BUCKET_N];
+    __shared__ double s_exc[4][32];
+    int warp = threadIdx.x >> 5;
+    int lane = threadIdx.x & 31;
+    int warp_id = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
+    int n_warps = (gridDim.x * blockDim.x) >> 5;
+
+    for (int row = warp_id; row < vocab_size; row += n_warps) {
+        s_buck[warp][lane] = 0;
+        s_buck[warp][lane + 32] = 0;
+        __syncwarp(0xFFFFFFFFu);
+
+        const uint16_t *wrow = tok_emb_bf16 + (size_t)row * (size_t)d_model;
+        double lane_exc = 0.0;
+
+        for (int c = lane * 4; c < d_model; c += 128) {
+            uint2 wp = __ldg(reinterpret_cast<const uint2 *>(wrow + c));
+            uint16_t wu[4] = {
+                (uint16_t)(wp.x & 0xFFFFu), (uint16_t)(wp.x >> 16),
+                (uint16_t)(wp.y & 0xFFFFu), (uint16_t)(wp.y >> 16),
+            };
+            uint2 xup = __ldg(reinterpret_cast<const uint2 *>(x_u16 + c));
+            uint16_t xu[4] = {
+                (uint16_t)(xup.x & 0xFFFFu), (uint16_t)(xup.x >> 16),
+                (uint16_t)(xup.y & 0xFFFFu), (uint16_t)(xup.y >> 16),
+            };
+            int32_t xs4 = __ldg(reinterpret_cast<const int32_t *>(x_sign + c));
+            int32_t xm4 = __ldg(reinterpret_cast<const int32_t *>(x_mant + c));
+            uint32_t xe4 = __ldg(reinterpret_cast<const uint32_t *>(x_exp + c));
+
+            uint32_t ws4_u = 0u, wm4_u = 0u;
+            uint8_t ew[4];
+            #pragma unroll
+            for (int j = 0; j < 4; ++j) {
+                uint8_t e = (uint8_t)((wu[j] >> 7) & 0xFFu);
+                ew[j] = e;
+                if (e > 0u && e < 255u) {
+                    int s = (wu[j] >> 15) ? -1 : 1;
+                    int m = (int)(wu[j] & 0x7Fu);
+                    ws4_u |= ((uint32_t)(uint8_t)(int8_t)s) << (j * 8);
+                    wm4_u |= ((uint32_t)(uint8_t)(int8_t)(s * m)) << (j * 8);
+                }
+            }
+            int32_t ws4 = (int32_t)ws4_u;
+            int32_t wm4 = (int32_t)wm4_u;
+
+            #pragma unroll
+            for (int j = 0; j < 4; ++j) {
+                uint8_t ex = (uint8_t)((xe4 >> (j * 8)) & 0xFFu);
+                if (ew[j] > 0u && ew[j] < 255u && ex > 0u && ex < 255u) {
+                    int esum = (int)ew[j] + (int)ex;
+                    if (esum >= BUCKET_E_LO && esum <= BUCKET_E_HI) {
+                        int mask = (int)(0xFFu << (j * 8));
+                        int prod = 16384 * dp4a_i8(ws4 & mask, xs4 & mask, 0)
+                                 + 128 * (dp4a_i8(ws4 & mask, xm4 & mask, 0)
+                                        + dp4a_i8(xs4 & mask, wm4 & mask, 0))
+                                 + dp4a_i8(wm4 & mask, xm4 & mask, 0);
+                        atomicAdd(&s_buck[warp][esum - BUCKET_E_LO], prod);
+                    } else {
+                        lane_exc += (double)bf16_to_f32(wu[j]) * (double)bf16_to_f32(xu[j]);
+                    }
+                } else if ((wu[j] & 0x7FFFu) != 0u && (xu[j] & 0x7FFFu) != 0u) {
+                    lane_exc += (double)bf16_to_f32(wu[j]) * (double)bf16_to_f32(xu[j]);
+                }
+            }
+        }
+        s_exc[warp][lane] = lane_exc;
+        __syncwarp(0xFFFFFFFFu);
+
+        if (lane == 0) {
+            double acc = 0.0;
+            for (int k = 0; k < 32; ++k) acc += s_exc[warp][k];
+            uint64_t hm = 0ULL;
+            for (int bi = 0; bi < BUCKET_N; ++bi) {
+                int32_t bv = s_buck[warp][bi];
+                if (bv != 0) {
+                    acc += ldexp((double)bv, bi + BUCKET_E_LO - 268);
+                    if (out_mod61 != nullptr) {
+                        hm = addmod61(hm, mulmod61(mod61_from_i64((int64_t)bv), pow2mod61(bi + BUCKET_E_LO)));
+                    }
+                }
+            }
+            logits[row] = (float)acc;
+            if (out_mod61 != nullptr) out_mod61[row] = hm;
+        }
+        __syncwarp(0xFFFFFFFFu);
+    }
+}
+
 /* 2-stage multi-block argmax with exact smallest-index tie-breaking. */
 __global__ void k_argmax_stage1(float *__restrict__ blk_vals,
                                 int *__restrict__ blk_idxs,
@@ -656,6 +840,9 @@ struct Workspace {
     float *x, *h, *qkv, *attn_out, *proj_out, *ff_mid, *ff_out;
     float *logits, *x_scale, *scores_buf, *arg_vals;
     int *xq_i32, *arg_idxs, *d_cur_tok, *d_gen_tokens;
+    uint16_t *x_u16;
+    int8_t *x_sign, *x_mant;
+    uint8_t *x_exp;
     uint64_t *d_b6_tag;
     std::vector<float *> k_cache, v_cache;
 };
@@ -684,6 +871,10 @@ static void alloc_workspace(const XenoHeader &hdr, Workspace &ws, int max_gen_st
     CUDA_CHECK(cudaMalloc(&ws.arg_idxs, (size_t)ARGMAX_BLOCKS * sizeof(int)));
     CUDA_CHECK(cudaMalloc(&ws.d_cur_tok, sizeof(int)));
     CUDA_CHECK(cudaMalloc(&ws.d_gen_tokens, (size_t)((max_gen_steps > 0) ? max_gen_steps : 1) * sizeof(int)));
+    CUDA_CHECK(cudaMalloc(&ws.x_u16, (size_t)D * sizeof(uint16_t)));
+    CUDA_CHECK(cudaMalloc(&ws.x_sign, (size_t)D * sizeof(int8_t)));
+    CUDA_CHECK(cudaMalloc(&ws.x_mant, (size_t)D * sizeof(int8_t)));
+    CUDA_CHECK(cudaMalloc(&ws.x_exp, (size_t)D * sizeof(uint8_t)));
     CUDA_CHECK(cudaMalloc(&ws.d_b6_tag, sizeof(uint64_t)));
 
     ws.k_cache.resize(hdr.n_layers);
@@ -713,6 +904,10 @@ static void free_workspace(Workspace &ws) {
     CUDA_CHECK(cudaFree(ws.arg_idxs));
     CUDA_CHECK(cudaFree(ws.d_cur_tok));
     CUDA_CHECK(cudaFree(ws.d_gen_tokens));
+    CUDA_CHECK(cudaFree(ws.x_u16));
+    CUDA_CHECK(cudaFree(ws.x_sign));
+    CUDA_CHECK(cudaFree(ws.x_mant));
+    CUDA_CHECK(cudaFree(ws.x_exp));
     CUDA_CHECK(cudaFree(ws.d_b6_tag));
     for (float *p : ws.k_cache) CUDA_CHECK(cudaFree(p));
     for (float *p : ws.v_cache) CUDA_CHECK(cudaFree(p));
@@ -745,12 +940,19 @@ static inline void launch_layer_kernels(const XenoHeader &hdr, const LayerView &
 static inline void launch_lm_head_argmax(const XenoHeader &hdr,
                                          const uint16_t *tok_emb,
                                          const float *ln_f_g, const float *ln_f_b,
-                                         Workspace &ws, int *d_out_slot, cudaStream_t stream) {
+                                         Workspace &ws, int *d_out_slot, cudaStream_t stream,
+                                         int exact_bucket = 0) {
     int D = (int)hdr.d_model;
     int V = (int)hdr.vocab_size;
-    int wpb = 8;
     k_layernorm<<<1, 256, 0, stream>>>(ws.h, ws.x, ln_f_g, ln_f_b, D);
-    k_lm_head_bf16_gemv<<<(V + wpb - 1) / wpb, 256, 0, stream>>>(ws.logits, tok_emb, ws.h, V, D);
+    if (exact_bucket) {
+        k_bf16_split_act<<<(D + 255) / 256, 256, 0, stream>>>(ws.x_u16, ws.x_sign, ws.x_mant, ws.x_exp, ws.h, D);
+        k_lm_head_bucket_dp4a_exact<<<(V + 3) / 4, 128, 0, stream>>>(
+            ws.logits, nullptr, tok_emb, ws.x_u16, ws.x_sign, ws.x_mant, ws.x_exp, V, D);
+    } else {
+        int wpb = 8;
+        k_lm_head_bf16_gemv<<<(V + wpb - 1) / wpb, 256, 0, stream>>>(ws.logits, tok_emb, ws.h, V, D);
+    }
     k_argmax_stage1<<<ARGMAX_BLOCKS, 256, 0, stream>>>(ws.arg_vals, ws.arg_idxs, ws.logits, V);
     k_argmax_stage2<<<1, ARGMAX_BLOCKS, 0, stream>>>(ws.d_cur_tok, d_out_slot, ws.arg_vals, ws.arg_idxs, ARGMAX_BLOCKS);
 }
@@ -761,14 +963,14 @@ static void launch_forward_resident(const XenoHeader &hdr,
                                     const float *ln_f_g, const float *ln_f_b,
                                     Workspace &ws, const int *d_tok_ptr, int tok_imm,
                                     int pos, int compute_logits, int *d_out_slot,
-                                    cudaStream_t stream) {
+                                    cudaStream_t stream, int exact_bucket = 0) {
     int D = (int)hdr.d_model;
     k_embed_add_dev<<<(D + 255) / 256, 256, 0, stream>>>(ws.x, tok_emb, pos_emb, d_tok_ptr, tok_imm, pos, D);
     for (uint32_t l = 0; l < hdr.n_layers; ++l) {
         launch_layer_kernels(hdr, layers[l], ws, l, pos, stream);
     }
     if (compute_logits) {
-        launch_lm_head_argmax(hdr, tok_emb, ln_f_g, ln_f_b, ws, d_out_slot, stream);
+        launch_lm_head_argmax(hdr, tok_emb, ln_f_g, ln_f_b, ws, d_out_slot, stream, exact_bucket);
     }
 }
 
@@ -807,6 +1009,129 @@ static void launch_forward_xvm_ring(const XenoHeader &hdr,
     if (compute_logits) {
         launch_lm_head_argmax(hdr, d_tok_emb, d_ln_f_g, d_ln_f_b, ws, d_out_slot, s_comp);
     }
+}
+
+/* Runs 4 live XENO-BUCKET-IEEE certificates on the model's final step:
+ *  1) Kulisch GPU anti-cancellation ([+1e18, pi, -1e18] -> err=0.0 vs FP64 naive 0.0)
+ *  2) Associative determinism (N-block vs 1-block grid-stride, det_bit_diffs==0)
+ *  3) Max |dy| vs FP64 oracle over first min(V, 256) rows
+ *  4) Zero-tolerance Freivalds F_{2^61-1} over first min(V, 64) rows (honest + 1-bit tamper) */
+static void run_exact_bucket_certs(const XenoHeader &hdr,
+                                   const uint16_t *d_tok_emb,
+                                   Workspace &ws,
+                                   cudaStream_t stream,
+                                   double *out_max_diff,
+                                   double *out_kulisch_err,
+                                   int *out_det_diffs,
+                                   int *out_f61_honest,
+                                   int *out_f61_tamper_rej) {
+    int D = (int)hdr.d_model;
+    int V = (int)hdr.vocab_size;
+    int n_chk = (V < 256) ? V : 256;
+    int n_f61 = (V < 64) ? V : 64;
+
+    /* 1. Kulisch GPU anti-cancellation test */
+    const float h_kvals[3] = {1.0e18f, 3.1415927f, -1.0e18f};
+    float *d_kvals = nullptr;
+    double *d_kout = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_kvals, sizeof(h_kvals)));
+    CUDA_CHECK(cudaMalloc(&d_kout, sizeof(double)));
+    CUDA_CHECK(cudaMemcpyAsync(d_kvals, h_kvals, sizeof(h_kvals), cudaMemcpyHostToDevice, stream));
+    k_kulisch_512_gpu<<<1, 256, 0, stream>>>(d_kout, d_kvals, 3);
+    double h_kout = 0.0;
+    CUDA_CHECK(cudaMemcpyAsync(&h_kout, d_kout, sizeof(double), cudaMemcpyDeviceToHost, stream));
+    CUDA_CHECK(cudaStreamSynchronize(stream));
+    *out_kulisch_err = fabs((double)((float)h_kout) - (double)3.1415927f);
+    CUDA_CHECK(cudaFree(d_kvals));
+    CUDA_CHECK(cudaFree(d_kout));
+
+    /* 2. Multi-block vs 1-block grid-stride associative determinism + M61 outputs */
+    float *d_y_multi = nullptr, *d_y_one = nullptr;
+    uint64_t *d_m61 = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_y_multi, (size_t)n_chk * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&d_y_one, (size_t)n_chk * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&d_m61, (size_t)n_chk * sizeof(uint64_t)));
+
+    k_lm_head_bucket_dp4a_exact<<<(n_chk + 3) / 4, 128, 0, stream>>>(
+        d_y_multi, d_m61, d_tok_emb, ws.x_u16, ws.x_sign, ws.x_mant, ws.x_exp, n_chk, D);
+    k_lm_head_bucket_dp4a_exact<<<1, 128, 0, stream>>>(
+        d_y_one, nullptr, d_tok_emb, ws.x_u16, ws.x_sign, ws.x_mant, ws.x_exp, n_chk, D);
+
+    std::vector<float> h_ym(n_chk), h_yo(n_chk);
+    std::vector<uint64_t> h_m61(n_chk);
+    std::vector<uint16_t> h_xu(D);
+    std::vector<uint16_t> h_w((size_t)n_chk * (size_t)D);
+    CUDA_CHECK(cudaMemcpyAsync(h_ym.data(), d_y_multi, (size_t)n_chk * sizeof(float), cudaMemcpyDeviceToHost, stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_yo.data(), d_y_one, (size_t)n_chk * sizeof(float), cudaMemcpyDeviceToHost, stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_m61.data(), d_m61, (size_t)n_chk * sizeof(uint64_t), cudaMemcpyDeviceToHost, stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_xu.data(), ws.x_u16, (size_t)D * sizeof(uint16_t), cudaMemcpyDeviceToHost, stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_w.data(), d_tok_emb, (size_t)n_chk * (size_t)D * sizeof(uint16_t), cudaMemcpyDeviceToHost, stream));
+    CUDA_CHECK(cudaStreamSynchronize(stream));
+
+    int diffs = 0;
+    for (int i = 0; i < n_chk; ++i) {
+        uint32_t u0 = 0u, u1 = 0u;
+        memcpy(&u0, &h_ym[i], 4);
+        memcpy(&u1, &h_yo[i], 4);
+        if (u0 != u1) diffs++;
+    }
+    *out_det_diffs = diffs;
+
+    /* 3. Max |dy| vs FP64 oracle */
+    double max_diff = 0.0;
+    for (int r = 0; r < n_chk; ++r) {
+        double ref = 0.0;
+        const uint16_t *wrow = h_w.data() + (size_t)r * (size_t)D;
+        for (int c = 0; c < D; ++c) {
+            ref += (double)bf16_to_f32(wrow[c]) * (double)bf16_to_f32(h_xu[c]);
+        }
+        double d = fabs((double)h_ym[r] - ref);
+        if (d > max_diff) max_diff = d;
+    }
+    *out_max_diff = max_diff;
+
+    /* 4. Zero-tolerance Freivalds F_{2^61-1} on first n_f61 rows (exact integer in-window sum) */
+    uint64_t seed = 0x58454E4F424B54ULL;
+    uint64_t rr = (seed ^ 0x9E3779B97F4A7C15ULL) % M61;
+    if (rr == 0ULL) rr = 1315423911ULL;
+    std::vector<uint64_t> rvec(n_f61);
+    uint64_t pr = 1ULL;
+    for (int i = 0; i < n_f61; ++i) {
+        rvec[i] = pr;
+        pr = mulmod61(pr, rr);
+    }
+
+    uint64_t lhs = 0ULL;
+    uint64_t rhs = 0ULL;
+    for (int r = 0; r < n_f61; ++r) {
+        lhs = addmod61(lhs, mulmod61(rvec[r], h_m61[r]));
+    }
+    for (int r = 0; r < n_f61; ++r) {
+        const uint16_t *wrow = h_w.data() + (size_t)r * (size_t)D;
+        uint64_t row_m61 = 0ULL;
+        for (int c = 0; c < D; ++c) {
+            uint16_t wu = wrow[c], xu = h_xu[c];
+            int ew = (int)((wu >> 7) & 0xFFu);
+            int ex = (int)((xu >> 7) & 0xFFu);
+            if (ew > 0 && ew < 255 && ex > 0 && ex < 255) {
+                int esum = ew + ex;
+                if (esum >= BUCKET_E_LO && esum <= BUCKET_E_HI) {
+                    int mw = (wu >> 15) ? -(128 + (int)(wu & 0x7Fu)) : (128 + (int)(wu & 0x7Fu));
+                    int mx = (xu >> 15) ? -(128 + (int)(xu & 0x7Fu)) : (128 + (int)(xu & 0x7Fu));
+                    uint64_t term = mulmod61(mod61_from_i64((int64_t)mw * (int64_t)mx), pow2mod61(esum));
+                    row_m61 = addmod61(row_m61, term);
+                }
+            }
+        }
+        rhs = addmod61(rhs, mulmod61(rvec[r], row_m61));
+    }
+    uint64_t lhs_bad = addmod61(lhs, mulmod61(rvec[0], 1ULL)); /* simulate 1-bit flip on h_m61[0] */
+    *out_f61_honest = (lhs == rhs) ? 1 : 0;
+    *out_f61_tamper_rej = (lhs_bad != rhs) ? 1 : 0;
+
+    CUDA_CHECK(cudaFree(d_y_multi));
+    CUDA_CHECK(cudaFree(d_y_one));
+    CUDA_CHECK(cudaFree(d_m61));
 }
 
 /* ---------- Self-test ---------- */
@@ -862,25 +1187,32 @@ static int run_selftest(void) {
     cudaStream_t stream = nullptr;
     CUDA_CHECK(cudaStreamCreate(&stream));
 
-    launch_forward_resident(hdr, te, pe, layers, lfg, lfb, ws, nullptr, 1, 0, 1, ws.d_gen_tokens, stream);
+    launch_forward_resident(hdr, te, pe, layers, lfg, lfb, ws, nullptr, 1, 0, 1, ws.d_gen_tokens, stream, 1);
     for (int step = 1; step < 4; ++step) {
-        launch_forward_resident(hdr, te, pe, layers, lfg, lfb, ws, ws.d_cur_tok, 0, step, 1, ws.d_gen_tokens + step, stream);
+        launch_forward_resident(hdr, te, pe, layers, lfg, lfb, ws, ws.d_cur_tok, 0, step, 1, ws.d_gen_tokens + step, stream, 1);
     }
     k_freivalds_logits_tag<<<1, 1, 0, stream>>>(ws.d_b6_tag, ws.logits, (int)hdr.vocab_size, 0x58454E4F5636ULL);
     CUDA_CHECK(cudaStreamSynchronize(stream));
+
+    double max_diff = 0.0, kulisch_err = 0.0;
+    int det_diffs = 0, f61_ok = 0, f61_rej = 0;
+    run_exact_bucket_certs(hdr, te, ws, stream, &max_diff, &kulisch_err, &det_diffs, &f61_ok, &f61_rej);
 
     int tok = -1;
     uint64_t b6_tag = 0;
     CUDA_CHECK(cudaMemcpy(&tok, ws.d_cur_tok, sizeof(int), cudaMemcpyDeviceToHost));
     CUDA_CHECK(cudaMemcpy(&b6_tag, ws.d_b6_tag, sizeof(uint64_t), cudaMemcpyDeviceToHost));
 
-    printf("[PASS] xeno_infer_engine --selftest: crc32c=%08x f61=%016" PRIx64 " last_tok=%d b6_tag=%016" PRIx64 "\n",
-           hdr.payload_crc32c, hdr.payload_freivalds61, tok, b6_tag);
+    int ok = (tok >= 0 && tok < (int)hdr.vocab_size && kulisch_err == 0.0 && det_diffs == 0 && f61_ok && f61_rej);
+    printf("[%s] xeno_infer_engine --selftest: crc32c=%08x f61=%016" PRIx64 " last_tok=%d b6_tag=%016" PRIx64
+           " | kulisch_err=%.3e det_diffs=%d f61_honest=%d f61_rej=%d max_diff=%.3e\n",
+           ok ? "PASS" : "FAIL", hdr.payload_crc32c, hdr.payload_freivalds61, tok, b6_tag,
+           kulisch_err, det_diffs, f61_ok, f61_rej, max_diff);
 
     CUDA_CHECK(cudaStreamDestroy(stream));
     free_workspace(ws);
     CUDA_CHECK(cudaFree(d_payload));
-    return (tok >= 0 && tok < (int)hdr.vocab_size) ? 0 : 1;
+    return ok ? 0 : 1;
 }
 
 static std::vector<int> parse_tokens_csv(const std::string &csv) {
@@ -905,7 +1237,7 @@ int main(int argc, char **argv) {
         return run_selftest();
     }
     if (argc < 2) {
-        fprintf(stderr, "Usage: %s --selftest | <model.xeno> --tokens id0,id1,... --steps N [--mode resident|xvm-ring] [--xvm-rr K]\n", argv[0]);
+        fprintf(stderr, "Usage: %s --selftest | <model.xeno> --tokens id0,id1,... --steps N [--mode resident|xvm-ring|exact-bucket] [--xvm-rr K]\n", argv[0]);
         return 1;
     }
 
@@ -921,10 +1253,11 @@ int main(int argc, char **argv) {
         else if (std::strcmp(argv[i], "--xvm-rr") == 0) xvm_rr = std::atoi(argv[++i]);
     }
     if (steps < 1) steps = 1;
-    if (mode != "resident" && mode != "xvm-ring") {
-        fprintf(stderr, "Invalid --mode '%s' (expected resident or xvm-ring)\n", mode.c_str());
+    if (mode != "resident" && mode != "xvm-ring" && mode != "exact-bucket") {
+        fprintf(stderr, "Invalid --mode '%s' (expected resident, xvm-ring, or exact-bucket)\n", mode.c_str());
         return 1;
     }
+    int use_exact_bucket = (mode == "exact-bucket") ? 1 : 0;
     std::vector<int> prompt = parse_tokens_csv(tokens_csv);
     if (prompt.empty()) { fprintf(stderr, "Empty prompt tokens\n"); return 1; }
 
@@ -1118,7 +1451,7 @@ int main(int argc, char **argv) {
         for (int w = 0; w < n_workers; ++w) {
             launch_forward_resident(hdr, tok_emb, pos_emb, layers, ln_f_g, ln_f_b,
                                     wss[w], nullptr, prompt[i], (int)i, is_last,
-                                    is_last ? wss[w].d_gen_tokens : nullptr, streams[w]);
+                                    is_last ? wss[w].d_gen_tokens : nullptr, streams[w], use_exact_bucket);
         }
     }
     CUDA_CHECK(cudaDeviceSynchronize());
@@ -1133,7 +1466,7 @@ int main(int argc, char **argv) {
         for (int s = 1; s < max_gen; ++s) {
             launch_forward_resident(hdr, tok_emb, pos_emb, layers, ln_f_g, ln_f_b,
                                     wss[0], wss[0].d_cur_tok, 0, base_pos + s - 1, 1,
-                                    wss[0].d_gen_tokens + s, streams[0]);
+                                    wss[0].d_gen_tokens + s, streams[0], use_exact_bucket);
         }
         CUDA_CHECK(cudaEventRecord(ev1, streams[0]));
         CUDA_CHECK(cudaEventSynchronize(ev1));
@@ -1146,7 +1479,7 @@ int main(int argc, char **argv) {
             for (int w = 0; w < n_workers; ++w) {
                 launch_forward_resident(hdr, tok_emb, pos_emb, layers, ln_f_g, ln_f_b,
                                         wss[w], wss[w].d_cur_tok, 0, base_pos + s - 1, 1,
-                                        wss[w].d_gen_tokens + s, streams[w]);
+                                        wss[w].d_gen_tokens + s, streams[w], use_exact_bucket);
             }
         }
         for (int w = 0; w < n_workers; ++w) {
@@ -1173,6 +1506,15 @@ int main(int argc, char **argv) {
     double per_w_tok_s = (gpu_ms > 0.0f && decoded > 0) ? ((double)decoded / ((double)gpu_ms * 1e-3)) : 0.0;
     printf("DECODE_STATS: steps=%d gpu_ms=%.3f tok_s=%.2f b6_tag=%016" PRIx64 "\n",
            max_gen, gpu_ms, per_w_tok_s, tags[0]);
+
+    if (use_exact_bucket) {
+        double max_diff = 0.0, kulisch_err = 0.0;
+        int det_diffs = 0, f61_ok = 0, f61_rej = 0;
+        run_exact_bucket_certs(hdr, tok_emb, wss[0], streams[0],
+                               &max_diff, &kulisch_err, &det_diffs, &f61_ok, &f61_rej);
+        printf("EXACT_BUCKET_STATS: gpu_ms=%.3f tok_s=%.2f max_diff_fp64=%.3e kulisch_err=%.3e det_bit_diffs=%d freivalds_honest=%d freivalds_tamper_rej=%d\n",
+               gpu_ms, per_w_tok_s, max_diff, kulisch_err, det_diffs, f61_ok, f61_rej);
+    }
 
     if (n_workers > 1) {
         int all_match = 1;

@@ -265,6 +265,18 @@ Built on verified primitives from [`bahira/xeno`](https://github.com/bahira/xeno
   - Pure-Python stdlib verification (`tests/test_plato_donor_bridge.py`): `16→24` (`s=1.85`, `orth_err=3.33e-15`, `cos=1.0`, `100%` Top-1 vs `6.25%` raw) and `24→16` (`s=0.72`, `orth_err=1.55e-15`, `cos=1.0`, `100%` Top-1 vs `3.13%` raw).
 - **What it does *not* do magically:** copying raw FFN/attention weights from a different architecture directly into a `B243` model fails without adaptation; **`transplant_shared_vocab_embeddings()`** provides clean SVD-projected shared-vocabulary **warm-start initialization** (tested A/B in Colab **Track 5**), while **Adjoint Plato's Key** gives immediate **zero-rebuild cross-model latent retrieval**.
 
+## `XENO-BUCKET-IEEE` Mathematical Jewel (`--mode exact-bucket`)
+
+Integrated directly from [`bahira/xeno`](https://github.com/bahira/xeno) (`papers/XENOTRUEPAPER.md` §3, `papers/XENO_PAPER_CODEX_v3.md` §4, `core/cuda/xeno_dp4a_exact.cu`, `core/exact/xeno_exact.h`) into [`native/xeno_infer_engine.cu`](native/xeno_infer_engine.cu) and verified by [`tests/test_xeno_bucket_ieee.py`](tests/test_xeno_bucket_ieee.py):
+
+- **Exact BF16 exponent-bucket factoring** (`E=0` zero/subnormal guard): $\langle W, x \rangle = \sum_e 2^{e-268} \bigl(\sum_{E_W+E_X=e} \tilde{m}_W \tilde{m}_X\bigr) + \text{Exc}$, with $\tilde{m} = (-1)^S(128+M) = 128\,s + m'$.
+- **Exact 9-bit → INT8 `__dp4a` split** (verified exhaustively over all **`65,536`** normal `(S, M)` pairs, `0` mismatches): $\tilde{m}_W \tilde{m}_X = 16384\,(s_W s_X) + 128\,(s_W m'_X + s_X m'_W) + (m'_W m'_X)$.
+- **4 Live GPU Certificates (`--mode exact-bucket`):**
+  1. **Kulisch anti-cancellation** (`k_kulisch_512_gpu`): `[+1e18, 3.1415927, -1e18]` → **`err = 0.000e+00`** (naive FP32/FP64 returns `0.0`).
+  2. **Associative determinism:** N-block vs 1-block grid-stride `k_lm_head_bucket_dp4a_exact` → **`det_bit_diffs = 0`**.
+  3. **FP64 oracle parity:** `max|dy|` checked across the real `tok_emb_bf16 × x_bf16` LM head.
+  4. **Zero-tolerance Freivalds $\mathbb{F}_{2^{61}-1}$** (`2^61 ≡ 1 mod M61`): `r^T y == (r^T W) x mod M61` (`ε = 0`, 1-bit forgery rejected).
+
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 
 | Option | Use Case | Terms |

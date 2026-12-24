@@ -267,11 +267,11 @@ def build_showcase_svg() -> str:
   <!-- Right: XVM Engine v2 -->
   <rect x="806" y="88" width="122" height="148" rx="10" fill="#161b22" stroke="#22d3ee" stroke-width="1.5"/>
   <text x="818" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#22d3ee">Engine v2</text>
-  <text x="818" y="140" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">resident</text>
-  <text x="818" y="158" font-family="Consolas, monospace" font-size="10.5" fill="#3fb950">xvm-ring (2x)</text>
-  <text x="818" y="176" font-family="Consolas, monospace" font-size="10.5" fill="#d2a8ff">xvm-rr 8</text>
-  <text x="818" y="200" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#c9d1d9">0 PyTorch</text>
-  <text x="818" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">sm_75..sm_121</text>
+  <text x="818" y="138" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">resident</text>
+  <text x="818" y="156" font-family="Consolas, monospace" font-size="10.5" fill="#3fb950">xvm-ring (2x)</text>
+  <text x="818" y="174" font-family="Consolas, monospace" font-size="10.5" fill="#d2a8ff">xvm-rr 8</text>
+  <text x="818" y="192" font-family="Consolas, monospace" font-size="10.5" fill="#58a6ff">exact-bucket</text>
+  <text x="818" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">0 PyTorch &#183; sm_75+</text>
 
   <!-- Bottom 4 KPI cards -->
   <rect x="32" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
