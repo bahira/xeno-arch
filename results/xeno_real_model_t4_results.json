@@ -3,7 +3,7 @@
   "arch": "sm_75",
   "amp_dtype": "torch.float16",
   "nvcc": "Build cuda_13.0.r13.0/compiler.36424714_0",
-  "xeno_arch_sha": "4290dec",
+  "xeno_arch_sha": "d560065",
   "torch": "2.14.1+cu130",
   "cuda_formats": {
     "status": "PASS",
@@ -15,14 +15,14 @@
       "ptxas info    : Compiling entry function '_Z11k_bf16_gemvPfPKtPKfii' for 'sm_75'",
       "ptxas info    : Used 37 registers, used 0 barriers, 384 bytes cmem[0]"
     ],
-    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[PASS] E2M1 pure-register decode 16/16 codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.160ms (250.8 GB/s)\n  pure-FP4  (4.50 bpp): 0.147ms (1.09x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.150ms (267.2 eff-GB/s, 1.07x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.156ms (25.7 raw-GB/s, 257.4 eff-GB/s, 1.03x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.527ms (262.7 GB/s)\n  pure-FP4  (4.50 bpp): 0.474ms (1.11x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 0.480ms (288.5 eff-GB/s, 1.10x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.460ms (30.1 raw-GB/s, 301.0 eff-GB/s, 1.15x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
+    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[PASS] E2M1 pure-register decode 16/16 codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.160ms (251.0 GB/s)\n  pure-FP4  (4.50 bpp): 0.147ms (1.09x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.150ms (267.3 eff-GB/s, 1.06x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.156ms (25.7 raw-GB/s, 256.7 eff-GB/s, 1.02x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.527ms (262.8 GB/s)\n  pure-FP4  (4.50 bpp): 0.474ms (1.11x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 0.480ms (288.5 eff-GB/s, 1.10x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.460ms (30.1 raw-GB/s, 301.0 eff-GB/s, 1.15x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
   },
   "track1_qwen15b": {
     "model": "Qwen/Qwen2.5-1.5B-Instruct",
     "eval_source": "builtin_fallback",
     "eval_tokens": 6656,
     "fp16_ppl": 3.2897,
-    "fp16_tok_s": 26.17,
+    "fp16_tok_s": 25.07,
     "fp16_gen": " Memory bandwidth is the rate at which data can be transferred between a computer's CPU and its RAM. In the context of large language models (LLMs), this means that the speed at which information can ",
     "xbt1_ratio": 0.7506,
     "xbt1_bpp": 12.01,
@@ -63,13 +63,13 @@
       "mode": "baseline",
       "params_total": 45447040,
       "params_backbone": 13107200,
-      "steps": 400,
-      "tokens": 1638400,
-      "train_s": 58.86,
-      "train_tok_s": 27834.3,
+      "steps": 800,
+      "tokens": 3276800,
+      "train_s": 128.81,
+      "train_tok_s": 25438.1,
       "peak_vram_mb": 3315.7,
-      "final_val_loss": 3.3121,
-      "final_val_ppl": 27.44,
+      "final_val_loss": 2.8464,
+      "final_val_ppl": 17.23,
       "curve": [
         {
           "step": 1,
@@ -77,39 +77,39 @@
           "val_loss": 10.3407
         },
         {
-          "step": 100,
-          "train_loss": 4.4047,
-          "val_loss": 4.1969
-        },
-        {
           "step": 200,
-          "train_loss": 3.9729,
-          "val_loss": 3.7964
-        },
-        {
-          "step": 300,
-          "train_loss": 3.537,
-          "val_loss": 3.4736
+          "train_loss": 3.7702,
+          "val_loss": 3.7568
         },
         {
           "step": 400,
-          "train_loss": 3.3891,
-          "val_loss": 3.3121
+          "train_loss": 3.2973,
+          "val_loss": 3.26
+        },
+        {
+          "step": 600,
+          "train_loss": 3.0993,
+          "val_loss": 2.9581
+        },
+        {
+          "step": 800,
+          "train_loss": 2.9268,
+          "val_loss": 2.8464
         }
       ],
-      "sample": "Once upon a time, a little robot. It was a little girl named Lily. She loved to play with her toys. One day, Lily's mommy said, \"I want to play with me, Lily, Lily, Lily's"
+      "sample": "Once upon a time, a little robot named Max. Max loved to play with his friends. One day, Max's mom told him to play with her. Max was very happy and said, \"I want to play with you.\" Max"
     },
     "xeno_native": {
       "mode": "xeno",
       "params_total": 45447040,
       "params_backbone": 13107200,
-      "steps": 400,
-      "tokens": 1638400,
-      "train_s": 69.05,
-      "train_tok_s": 23727.7,
+      "steps": 800,
+      "tokens": 3276800,
+      "train_s": 139.9,
+      "train_tok_s": 23422.1,
       "peak_vram_mb": 3602.9,
-      "final_val_loss": 3.2185,
-      "final_val_ppl": 24.99,
+      "final_val_loss": 2.7845,
+      "final_val_ppl": 16.19,
       "curve": [
         {
           "step": 1,
@@ -117,27 +117,27 @@
           "val_loss": 10.4959
         },
         {
-          "step": 100,
-          "train_loss": 4.2587,
-          "val_loss": 4.0426
-        },
-        {
           "step": 200,
-          "train_loss": 3.8492,
-          "val_loss": 3.6502
-        },
-        {
-          "step": 300,
-          "train_loss": 3.4365,
-          "val_loss": 3.3645
+          "train_loss": 3.6705,
+          "val_loss": 3.6537
         },
         {
           "step": 400,
-          "train_loss": 3.298,
-          "val_loss": 3.2185
+          "train_loss": 3.2074,
+          "val_loss": 3.1839
+        },
+        {
+          "step": 600,
+          "train_loss": 3.0187,
+          "val_loss": 2.9006
+        },
+        {
+          "step": 800,
+          "train_loss": 2.8448,
+          "val_loss": 2.7845
         }
       ],
-      "sample": "Once upon a time, a little robot. The little girl was very sad. She was very sad.  The little girl was very sad. She wanted to help her mom. She wanted to help her. She said, \"I"
+      "sample": "Once upon a time, a little robot named Timmy. Timmy loved to play with his toys and his toys. One day, Timmy's mommy told him that he was a good idea.  Timmy's mom told"
     },
     "b243_export_check": {
       "shape": [
@@ -150,5 +150,57 @@
       "bpp": 1.6,
       "trit_mismatches": 0
     }
+  },
+  "track3_xeno_engine": {
+    "export": {
+      "file_path": "/content/xeno_mini.xeno",
+      "file_bytes": 67395904,
+      "payload_bytes": 67395840,
+      "backbone_b243_bytes": 2621440,
+      "backbone_bf16_bytes": 26214400,
+      "backbone_compression_vs_bf16": 10.0,
+      "crc32c": "4e917e2e",
+      "freivalds61": "07635b7cb8f8dd6a",
+      "export_s": 0.99
+    },
+    "ptxas": [
+      "ptxas info    : Compiling entry function '_Z22k_freivalds_logits_tagPmPKfim' for 'sm_75'",
+      "ptxas info    : Used 38 registers, used 0 barriers, 384 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z12k_argmax_f32PiPKfi' for 'sm_75'",
+      "ptxas info    : Used 43 registers, used 1 barriers, 2048 bytes smem, 372 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z19k_lm_head_bf16_gemvPfPKtPKfii' for 'sm_75'",
+      "ptxas info    : Used 37 registers, used 0 barriers, 384 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z15k_b9_lean4_geluPfi' for 'sm_75'",
+      "ptxas info    : Used 10 registers, used 0 barriers, 364 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z14k_residual_addPfPKfi' for 'sm_75'",
+      "ptxas info    : Used 10 registers, used 0 barriers, 372 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z16k_kv_attn_decodePfPKfS_S_S_iiiii' for 'sm_75'",
+      "ptxas info    : Used 64 registers, used 1 barriers, 512 bytes smem, 412 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z16k_b243_dp4a_gemvPfPKjPKfPKiS3_ii' for 'sm_75'",
+      "ptxas info    : Used 45 registers, used 1 barriers, 1280 bytes smem, 400 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z14k_quant_act_i8PiPfPKfi' for 'sm_75'",
+      "ptxas info    : Used 39 registers, used 1 barriers, 1024 bytes smem, 380 bytes cmem[0]",
+      "ptxas info    : Compiling entry function '_Z11k_layernormPfPKfS1_S1_i' for 'sm_75'",
+      "ptxas info    : Used 64 registers, used 1 barriers, 1024 bytes smem, 388 bytes cmem[0], 8 bytes cmem[2]",
+      "ptxas info    : Compiling entry function '_Z11k_embed_addPfPKtS1_iii' for 'sm_75'",
+      "ptxas info    : Used 14 registers, used 0 barriers, 388 bytes cmem[0]"
+    ],
+    "selftest_stdout": "[PASS] xeno_infer_engine --selftest: crc32c=d93b011c f61=13378b5fab6f50b2 last_tok=1 b6_tag=0f8a8072d66d15ea",
+    "load_line": "XENO_LOAD_OK: gpu=Tesla T4 sm_75 | file_bytes=67395904 backbone_bytes=2621440 (2.50 MB) | crc32c=4e917e2e f61=07635b7cb8f8dd6a",
+    "tamper_rejected": true,
+    "prompt": "Once upon a time, a little robot",
+    "steps": 40,
+    "pytorch_gpu_ms": 273.283,
+    "pytorch_tok_s": 142.71,
+    "pytorch_gen": " named Timmy. Timmy loved to play with his toys and his toys. One day, Timmy's mommy told him that he was a good idea.  Timmy's mom told",
+    "cuda_gpu_ms": 51.001,
+    "cuda_tok_s": 764.69,
+    "cuda_b6_tag": "02b729f9ceb97cd3",
+    "cuda_gen": " named Timmy. Timmy loved to play with his toys and his toys. One day, Timmy's mommy told him that he was a good idea.  Timmy's mom told",
+    "token_matches": 40,
+    "tokens_compared": 40,
+    "token_match_pct": 100.0,
+    "prefix_match": 40,
+    "speedup_vs_pytorch_eager": 5.36
   }
 }

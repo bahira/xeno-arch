@@ -1,20 +1,22 @@
-/* xeno_infer_engine.cu — Standalone Zero-PyTorch .xeno v1 CUDA Inference Engine
+/* xeno_infer_engine.cu — Standalone Zero-PyTorch .xeno v1 CUDA Inference Engine (v2)
  *
  * Executes a real causal Transformer exported in the unified .xeno v1 binary format:
  *   - Integrity header (64B): magic "XENOV1\0\0" + B4 CRC32C + B6 Freivalds F_{2^61-1}
  *   - Backbone: XENO-B243-DP4A (1.60 bpp, 5-plane 640-weight super-groups + INT8 __dp4a)
  *   - Activations: B9 Lean 4 certified quintic GELU (zero exp/erf)
- *   - KV-cache causal attention + exact BF16 weight-tied LM head + GPU argmax + B6 tag
+ *   - v2 Engine: device-local VRAM, zero-host-sync decode loop, fused LayerNorm+INT8 quant,
+ *     double-buffered warp-shuffle KV attention, vectorized uint4 (8 BF16) LM head,
+ *     2-stage multi-block argmax, and 3 XVM execution modes:
+ *       * --mode resident  : full device-local zero-sync decode (default)
+ *       * --mode xvm-ring  : 2-slot async H2D/compute ring streaming from pinned host RAM
+ *       * --xvm-rr <K>     : K-worker concurrent round-robin pool sharing 1 read-only .xeno bank
  *
  * Zero external dependencies (no PyTorch, no cuBLAS, no Thrust/CUB).
  * Compatible with Tesla T4 (sm_75), Ampere (sm_80), Hopper (sm_90), DGX Spark (sm_121).
- *
- * Usage:
- *   ./xeno_infer_engine --selftest
- *   ./xeno_infer_engine model.xeno --tokens 7454,2402,257,640 --steps 40
  */
 #include <cuda_runtime.h>
 
+#include <chrono>
 #include <cinttypes>
 #include <cmath>
 #include <cstdint>
@@ -36,6 +38,7 @@
 #define B243_SG     640
 #define CRC32C_POLY 0x82F63B78u
 #define M61         ((1ULL << 61) - 1ULL)
+#define ARGMAX_BLOCKS 64
 
 struct XenoHeader {
     char magic[8];               /* "XENOV1\0\0" */
@@ -101,12 +104,17 @@ __host__ __device__ static inline uint64_t mulmod61(uint64_t a, uint64_t b) {
 }
 
 static uint32_t host_crc32c(const uint8_t *data, size_t len) {
+    uint32_t table[256];
+    for (uint32_t i = 0; i < 256; ++i) {
+        uint32_t c = i;
+        for (int k = 0; k < 8; ++k) {
+            c = (c >> 1) ^ (CRC32C_POLY & (0u - (c & 1u)));
+        }
+        table[i] = c;
+    }
     uint32_t crc = 0xFFFFFFFFu;
     for (size_t i = 0; i < len; ++i) {
-        crc ^= (uint32_t)data[i];
-        for (int k = 0; k < 8; ++k) {
-            crc = (crc >> 1) ^ (CRC32C_POLY & (0u - (crc & 1u)));
-        }
+        crc = table[(crc ^ data[i]) & 0xFFu] ^ (crc >> 8);
     }
     return crc ^ 0xFFFFFFFFu;
 }
@@ -151,16 +159,19 @@ static void init_b243_lut(void) {
     CUDA_CHECK(cudaMemcpyToSymbol(d_lut243_pm, h_lut243_pm, sizeof(h_lut243_pm)));
 }
 
-/* ---------- CUDA Transformer Kernels ---------- */
+/* ---------- CUDA Transformer Kernels (v2) ---------- */
 
-__global__ void k_embed_add(float *__restrict__ x,
-                            const uint16_t *__restrict__ tok_emb,
-                            const uint16_t *__restrict__ pos_emb,
-                            int tok, int pos, int d_model) {
+/* Reads next token directly from GPU memory when d_tok_ptr != nullptr (zero host sync). */
+__global__ void k_embed_add_dev(float *__restrict__ x,
+                                const uint16_t *__restrict__ tok_emb,
+                                const uint16_t *__restrict__ pos_emb,
+                                const int *__restrict__ d_tok_ptr,
+                                int tok_imm, int pos, int d_model) {
     int i = blockIdx.x * blockDim.x + threadIdx.x;
     if (i < d_model) {
-        x[i] = bf16_to_f32(tok_emb[(size_t)tok * (size_t)d_model + (size_t)i])
-             + bf16_to_f32(pos_emb[(size_t)pos * (size_t)d_model + (size_t)i]);
+        int tok = (d_tok_ptr != nullptr) ? (*d_tok_ptr) : tok_imm;
+        x[i] = bf16_to_f32(__ldg(&tok_emb[(size_t)tok * (size_t)d_model + (size_t)i]))
+             + bf16_to_f32(__ldg(&pos_emb[(size_t)pos * (size_t)d_model + (size_t)i]));
     }
 }
 
@@ -169,33 +180,100 @@ __global__ void k_layernorm(float *__restrict__ out,
                             const float *__restrict__ gamma,
                             const float *__restrict__ beta,
                             int n) {
-    __shared__ float s_sum[256];
+    __shared__ float s_warp[8];
     int tid = threadIdx.x;
+    int lane = tid & 31;
+    int warp = tid >> 5;
+
     float acc = 0.0f;
     for (int i = tid; i < n; i += 256) acc += x[i];
-    s_sum[tid] = acc;
+    for (int off = 16; off > 0; off >>= 1) acc += __shfl_down_sync(0xFFFFFFFFu, acc, off);
+    if (lane == 0) s_warp[warp] = acc;
     __syncthreads();
-    for (int off = 128; off > 0; off >>= 1) {
-        if (tid < off) s_sum[tid] += s_sum[tid + off];
-        __syncthreads();
-    }
-    float mean = s_sum[0] / (float)n;
-    __syncthreads();
+    float mean = (s_warp[0] + s_warp[1] + s_warp[2] + s_warp[3]
+                + s_warp[4] + s_warp[5] + s_warp[6] + s_warp[7]) / (float)n;
 
     float vacc = 0.0f;
     for (int i = tid; i < n; i += 256) {
         float d = x[i] - mean;
         vacc += d * d;
     }
-    s_sum[tid] = vacc;
+    for (int off = 16; off > 0; off >>= 1) vacc += __shfl_down_sync(0xFFFFFFFFu, vacc, off);
     __syncthreads();
-    for (int off = 128; off > 0; off >>= 1) {
-        if (tid < off) s_sum[tid] += s_sum[tid + off];
-        __syncthreads();
-    }
-    float inv_std = rsqrtf(s_sum[0] / (float)n + 1.0e-5f);
+    if (lane == 0) s_warp[warp] = vacc;
+    __syncthreads();
+    float inv_std = rsqrtf((s_warp[0] + s_warp[1] + s_warp[2] + s_warp[3]
+                          + s_warp[4] + s_warp[5] + s_warp[6] + s_warp[7]) / (float)n + 1.0e-5f);
+
     for (int i = tid; i < n; i += 256) {
-        out[i] = (x[i] - mean) * inv_std * gamma[i] + beta[i];
+        out[i] = (x[i] - mean) * inv_std * __ldg(&gamma[i]) + __ldg(&beta[i]);
+    }
+}
+
+/* Fused LayerNorm + INT8 symmetric activation quantization (saves 1 launch per sublayer). */
+__global__ void k_layernorm_quant_i8(float *__restrict__ h_tmp,
+                                     int *__restrict__ xq_i32,
+                                     float *__restrict__ x_scale_out,
+                                     const float *__restrict__ x,
+                                     const float *__restrict__ gamma,
+                                     const float *__restrict__ beta,
+                                     int cols) {
+    __shared__ float s_warp[8];
+    int tid = threadIdx.x;
+    int lane = tid & 31;
+    int warp = tid >> 5;
+
+    float acc = 0.0f;
+    for (int i = tid; i < cols; i += 256) acc += x[i];
+    for (int off = 16; off > 0; off >>= 1) acc += __shfl_down_sync(0xFFFFFFFFu, acc, off);
+    if (lane == 0) s_warp[warp] = acc;
+    __syncthreads();
+    float mean = (s_warp[0] + s_warp[1] + s_warp[2] + s_warp[3]
+                + s_warp[4] + s_warp[5] + s_warp[6] + s_warp[7]) / (float)cols;
+
+    float vacc = 0.0f;
+    for (int i = tid; i < cols; i += 256) {
+        float d = x[i] - mean;
+        vacc += d * d;
+    }
+    for (int off = 16; off > 0; off >>= 1) vacc += __shfl_down_sync(0xFFFFFFFFu, vacc, off);
+    __syncthreads();
+    if (lane == 0) s_warp[warp] = vacc;
+    __syncthreads();
+    float inv_std = rsqrtf((s_warp[0] + s_warp[1] + s_warp[2] + s_warp[3]
+                          + s_warp[4] + s_warp[5] + s_warp[6] + s_warp[7]) / (float)cols + 1.0e-5f);
+
+    float mx = 0.0f;
+    for (int i = tid; i < cols; i += 256) {
+        float y = (x[i] - mean) * inv_std * __ldg(&gamma[i]) + __ldg(&beta[i]);
+        h_tmp[i] = y;
+        float av = fabsf(y);
+        if (av > mx) mx = av;
+    }
+    for (int off = 16; off > 0; off >>= 1) {
+        float o = __shfl_down_sync(0xFFFFFFFFu, mx, off);
+        if (o > mx) mx = o;
+    }
+    __syncthreads();
+    if (lane == 0) s_warp[warp] = mx;
+    __syncthreads();
+    float amax = fmaxf(fmaxf(fmaxf(s_warp[0], s_warp[1]), fmaxf(s_warp[2], s_warp[3])),
+                       fmaxf(fmaxf(s_warp[4], s_warp[5]), fmaxf(s_warp[6], s_warp[7])));
+    float sc = amax / 127.0f;
+    float inv_sc = (sc > 1.0e-12f) ? (1.0f / sc) : 0.0f;
+    if (tid == 0) *x_scale_out = sc;
+
+    int n4 = cols >> 2;
+    for (int c4 = tid; c4 < n4; c4 += 256) {
+        uint32_t pk = 0u;
+        #pragma unroll
+        for (int k = 0; k < 4; ++k) {
+            int q = __float2int_rn(h_tmp[c4 * 4 + k] * inv_sc);
+            if (q > 127) q = 127;
+            if (q < -127) q = -127;
+            pk |= ((uint32_t)(uint8_t)(int8_t)q) << (8 * k);
+        }
+        xq_i32[c4] = (int)pk;
     }
 }
 
@@ -203,20 +281,25 @@ __global__ void k_quant_act_i8(int *__restrict__ xq_i32,
                                float *__restrict__ x_scale_out,
                                const float *__restrict__ x,
                                int cols) {
-    __shared__ float s_max[256];
+    __shared__ float s_warp[8];
     int tid = threadIdx.x;
+    int lane = tid & 31;
+    int warp = tid >> 5;
+
     float mx = 0.0f;
     for (int i = tid; i < cols; i += 256) {
         float av = fabsf(x[i]);
         if (av > mx) mx = av;
     }
-    s_max[tid] = mx;
-    __syncthreads();
-    for (int off = 128; off > 0; off >>= 1) {
-        if (tid < off) s_max[tid] = fmaxf(s_max[tid], s_max[tid + off]);
-        __syncthreads();
+    for (int off = 16; off > 0; off >>= 1) {
+        float o = __shfl_down_sync(0xFFFFFFFFu, mx, off);
+        if (o > mx) mx = o;
     }
-    float sc = s_max[0] / 127.0f;
+    if (lane == 0) s_warp[warp] = mx;
+    __syncthreads();
+    float amax = fmaxf(fmaxf(fmaxf(s_warp[0], s_warp[1]), fmaxf(s_warp[2], s_warp[3])),
+                       fmaxf(fmaxf(s_warp[4], s_warp[5]), fmaxf(s_warp[6], s_warp[7])));
+    float sc = amax / 127.0f;
     float inv_sc = (sc > 1.0e-12f) ? (1.0f / sc) : 0.0f;
     if (tid == 0) *x_scale_out = sc;
 
@@ -255,7 +338,7 @@ __global__ void k_b243_dp4a_gemv(float *__restrict__ out,
     int acc_i = 0;
 
     for (int sg = 0; sg < n_sg; ++sg) {
-        uint32_t p4 = rp[sg * 32 + lane];
+        uint32_t p4 = __ldg(&rp[sg * 32 + lane]);
         uint32_t b0 =  p4        & 0xFFu;
         uint32_t b1 = (p4 >>  8) & 0xFFu;
         uint32_t b2 = (p4 >> 16) & 0xFFu;
@@ -267,15 +350,16 @@ __global__ void k_b243_dp4a_gemv(float *__restrict__ out,
                         | ((uint32_t)s_lut[nd][b1] <<  8)
                         | ((uint32_t)s_lut[nd][b2] << 16)
                         | ((uint32_t)s_lut[nd][b3] << 24);
-            acc_i = dp4a_i8((int)t4, xsg[nd * 32], acc_i);
+            acc_i = dp4a_i8((int)t4, __ldg(&xsg[nd * 32]), acc_i);
         }
     }
 
     for (int off = 16; off > 0; off >>= 1) acc_i += __shfl_down_sync(0xFFFFFFFFu, acc_i, off);
-    if (lane == 0) out[row] = (float)acc_i * row_scales[row] * (*x_scale_ptr);
+    if (lane == 0) out[row] = (float)acc_i * __ldg(&row_scales[row]) * (*x_scale_ptr);
 }
 
-/* 1 block per head (blockDim.x = 128 supports head_dim <= 128). */
+/* Double-buffered warp-shuffle KV attention decode: 1 __syncthreads() per timestep t.
+ * blockDim.x = 128 (4 warps), supports head_dim <= 128. */
 __global__ void k_kv_attn_decode(float *__restrict__ attn_out,
                                  const float *__restrict__ qkv,
                                  float *__restrict__ k_cache,
@@ -287,7 +371,10 @@ __global__ void k_kv_attn_decode(float *__restrict__ attn_out,
     int d = threadIdx.x;
     if (h >= n_heads) return;
 
-    __shared__ float s_red[128];
+    int lane = d & 31;
+    int warp = d >> 5;
+    __shared__ float s_warp[2][4];
+
     const float *q = qkv + (size_t)h * (size_t)head_dim;
     const float *k_cur = qkv + (size_t)d_model + (size_t)h * (size_t)head_dim;
     const float *v_cur = qkv + (size_t)(2 * d_model) + (size_t)h * (size_t)head_dim;
@@ -305,20 +392,18 @@ __global__ void k_kv_attn_decode(float *__restrict__ attn_out,
     float inv_sqrt_d = rsqrtf((float)head_dim);
     float qd = (d < head_dim) ? q[d] : 0.0f;
 
-    float max_s = -1.0e30f;
+    float max_s = -3.4028234e38f;
     for (int t = 0; t <= pos; ++t) {
         float prod = (d < head_dim) ? (qd * kh[(size_t)t * (size_t)head_dim + (size_t)d]) : 0.0f;
-        s_red[d] = prod;
+        for (int off = 16; off > 0; off >>= 1) prod += __shfl_down_sync(0xFFFFFFFFu, prod, off);
+        int buf = t & 1;
+        if (lane == 0) s_warp[buf][warp] = prod;
         __syncthreads();
-        for (int off = 64; off > 0; off >>= 1) {
-            if (d < off) s_red[d] += s_red[d + off];
-            __syncthreads();
-        }
-        float val = s_red[0] * inv_sqrt_d;
+        float val = (s_warp[buf][0] + s_warp[buf][1] + s_warp[buf][2] + s_warp[buf][3]) * inv_sqrt_d;
         if (d == 0) sc[t] = val;
         if (val > max_s) max_s = val;
-        __syncthreads();
     }
+    __syncthreads();
 
     float denom = 0.0f;
     for (int t = d; t <= pos; t += 128) {
@@ -326,13 +411,10 @@ __global__ void k_kv_attn_decode(float *__restrict__ attn_out,
         sc[t] = e;
         denom += e;
     }
-    s_red[d] = denom;
+    for (int off = 16; off > 0; off >>= 1) denom += __shfl_down_sync(0xFFFFFFFFu, denom, off);
+    if (lane == 0) s_warp[0][warp] = denom;
     __syncthreads();
-    for (int off = 64; off > 0; off >>= 1) {
-        if (d < off) s_red[d] += s_red[d + off];
-        __syncthreads();
-    }
-    float inv_den = 1.0f / s_red[0];
+    float inv_den = 1.0f / (s_warp[0][0] + s_warp[0][1] + s_warp[0][2] + s_warp[0][3]);
 
     if (d < head_dim) {
         float acc = 0.0f;
@@ -360,6 +442,8 @@ __global__ void k_b9_lean4_gelu(float *__restrict__ x, int n) {
     }
 }
 
+/* Vectorized uint4 (8 BF16 weights / 128-bit load) LM head GEMV.
+ * Safe since d_model % 640 == 0 guarantees d_model % 8 == 0 and 16B row alignment. */
 __global__ void k_lm_head_bf16_gemv(float *__restrict__ logits,
                                     const uint16_t *__restrict__ tok_emb_bf16,
                                     const float *__restrict__ x,
@@ -368,31 +452,41 @@ __global__ void k_lm_head_bf16_gemv(float *__restrict__ logits,
     int lane = threadIdx.x & 31;
     if (row >= vocab_size) return;
 
-    const uint2 *w4 = reinterpret_cast<const uint2 *>(tok_emb_bf16 + (size_t)row * (size_t)d_model);
+    const uint4 *w8 = reinterpret_cast<const uint4 *>(tok_emb_bf16 + (size_t)row * (size_t)d_model);
     const float4 *x4 = reinterpret_cast<const float4 *>(x);
-    int n4 = d_model >> 2;
+    int n8 = d_model >> 3;
     float acc = 0.0f;
-    for (int g = lane; g < n4; g += 32) {
-        uint2 wp = w4[g];
-        float4 xv = x4[g];
-        acc = fmaf(bf16_to_f32((uint16_t)(wp.x & 0xFFFFu)), xv.x, acc);
-        acc = fmaf(bf16_to_f32((uint16_t)(wp.x >> 16)),     xv.y, acc);
-        acc = fmaf(bf16_to_f32((uint16_t)(wp.y & 0xFFFFu)), xv.z, acc);
-        acc = fmaf(bf16_to_f32((uint16_t)(wp.y >> 16)),     xv.w, acc);
+    for (int g = lane; g < n8; g += 32) {
+        uint4 wp = __ldg(&w8[g]);
+        float4 x0 = __ldg(&x4[g * 2]);
+        float4 x1 = __ldg(&x4[g * 2 + 1]);
+        acc = fmaf(bf16_to_f32((uint16_t)(wp.x & 0xFFFFu)), x0.x, acc);
+        acc = fmaf(bf16_to_f32((uint16_t)(wp.x >> 16)),     x0.y, acc);
+        acc = fmaf(bf16_to_f32((uint16_t)(wp.y & 0xFFFFu)), x0.z, acc);
+        acc = fmaf(bf16_to_f32((uint16_t)(wp.y >> 16)),     x0.w, acc);
+        acc = fmaf(bf16_to_f32((uint16_t)(wp.z & 0xFFFFu)), x1.x, acc);
+        acc = fmaf(bf16_to_f32((uint16_t)(wp.z >> 16)),     x1.y, acc);
+        acc = fmaf(bf16_to_f32((uint16_t)(wp.w & 0xFFFFu)), x1.z, acc);
+        acc = fmaf(bf16_to_f32((uint16_t)(wp.w >> 16)),     x1.w, acc);
     }
     for (int off = 16; off > 0; off >>= 1) acc += __shfl_down_sync(0xFFFFFFFFu, acc, off);
     if (lane == 0) logits[row] = acc;
 }
 
-__global__ void k_argmax_f32(int *__restrict__ out_idx, const float *__restrict__ logits, int n) {
+/* 2-stage multi-block argmax with exact smallest-index tie-breaking. */
+__global__ void k_argmax_stage1(float *__restrict__ blk_vals,
+                                int *__restrict__ blk_idxs,
+                                const float *__restrict__ logits,
+                                int n) {
     __shared__ float s_val[256];
     __shared__ int s_idx[256];
     int tid = threadIdx.x;
-    float bv = -1.0e30f;
-    int bi = 0;
-    for (int i = tid; i < n; i += 256) {
+    int stride = gridDim.x * 256;
+    float bv = -3.4028234e38f;
+    int bi = n;
+    for (int i = blockIdx.x * 256 + tid; i < n; i += stride) {
         float v = logits[i];
-        if (v > bv) { bv = v; bi = i; }
+        if (v > bv || (v == bv && i < bi)) { bv = v; bi = i; }
     }
     s_val[tid] = bv;
     s_idx[tid] = bi;
@@ -407,7 +501,37 @@ __global__ void k_argmax_f32(int *__restrict__ out_idx, const float *__restrict_
         }
         __syncthreads();
     }
-    if (tid == 0) *out_idx = s_idx[0];
+    if (tid == 0) {
+        blk_vals[blockIdx.x] = s_val[0];
+        blk_idxs[blockIdx.x] = s_idx[0];
+    }
+}
+
+__global__ void k_argmax_stage2(int *__restrict__ d_cur_tok,
+                                int *__restrict__ d_out_slot,
+                                const float *__restrict__ blk_vals,
+                                const int *__restrict__ blk_idxs,
+                                int n_blocks) {
+    __shared__ float s_val[ARGMAX_BLOCKS];
+    __shared__ int s_idx[ARGMAX_BLOCKS];
+    int tid = threadIdx.x;
+    s_val[tid] = (tid < n_blocks) ? blk_vals[tid] : -3.4028234e38f;
+    s_idx[tid] = (tid < n_blocks) ? blk_idxs[tid] : 0x7FFFFFFF;
+    __syncthreads();
+    for (int off = ARGMAX_BLOCKS / 2; off > 0; off >>= 1) {
+        if (tid < off) {
+            if (s_val[tid + off] > s_val[tid] ||
+                (s_val[tid + off] == s_val[tid] && s_idx[tid + off] < s_idx[tid])) {
+                s_val[tid] = s_val[tid + off];
+                s_idx[tid] = s_idx[tid + off];
+            }
+        }
+        __syncthreads();
+    }
+    if (tid == 0) {
+        *d_cur_tok = s_idx[0];
+        if (d_out_slot != nullptr) *d_out_slot = s_idx[0];
+    }
 }
 
 __global__ void k_freivalds_logits_tag(uint64_t *__restrict__ out_tag,
@@ -427,7 +551,7 @@ __global__ void k_freivalds_logits_tag(uint64_t *__restrict__ out_tag,
     *out_tag = h;
 }
 
-/* ---------- Model pointers mapped over unified memory payload ---------- */
+/* ---------- Model layout helpers ---------- */
 
 struct LayerView {
     const float *ln1_g, *ln1_b;
@@ -442,24 +566,64 @@ struct LayerView {
     const uint32_t *ff_dn_pk;
 };
 
-static size_t compute_payload_bytes(const XenoHeader &hdr) {
+static size_t compute_layer_bytes(const XenoHeader &hdr) {
     size_t D = hdr.d_model;
     size_t F = hdr.d_ff;
     size_t n_sg_d = D / B243_SG;
     size_t n_sg_f = F / B243_SG;
+    size_t layer_sz = 0u;
+    layer_sz += 2u * D * sizeof(float);                                            /* ln1 */
+    layer_sz += 3u * D * sizeof(float) + 3u * D * n_sg_d * 32u * sizeof(uint32_t); /* qkv */
+    layer_sz += D * sizeof(float) + D * n_sg_d * 32u * sizeof(uint32_t);           /* proj */
+    layer_sz += 2u * D * sizeof(float);                                            /* ln2 */
+    layer_sz += F * sizeof(float) + F * n_sg_d * 32u * sizeof(uint32_t);           /* ff_up */
+    layer_sz += D * sizeof(float) + D * n_sg_f * 32u * sizeof(uint32_t);           /* ff_dn */
+    return layer_sz;
+}
+
+static size_t compute_payload_bytes(const XenoHeader &hdr) {
+    size_t D = hdr.d_model;
     size_t sz = 0u;
     sz += (size_t)hdr.vocab_size * D * sizeof(uint16_t);
     sz += (size_t)hdr.max_seq * D * sizeof(uint16_t);
-    size_t layer_sz = 0u;
-    layer_sz += 2u * D * sizeof(float);                         /* ln1 */
-    layer_sz += 3u * D * sizeof(float) + 3u * D * n_sg_d * 32u * sizeof(uint32_t); /* qkv */
-    layer_sz += D * sizeof(float) + D * n_sg_d * 32u * sizeof(uint32_t);           /* proj */
-    layer_sz += 2u * D * sizeof(float);                         /* ln2 */
-    layer_sz += F * sizeof(float) + F * n_sg_d * 32u * sizeof(uint32_t);           /* ff_up */
-    layer_sz += D * sizeof(float) + D * n_sg_f * 32u * sizeof(uint32_t);           /* ff_dn */
-    sz += (size_t)hdr.n_layers * layer_sz;
-    sz += 2u * D * sizeof(float);                               /* ln_f */
+    sz += (size_t)hdr.n_layers * compute_layer_bytes(hdr);
+    sz += 2u * D * sizeof(float);
     return sz;
+}
+
+static LayerView map_single_layer(const XenoHeader &hdr, const uint8_t *base, size_t *b243_out) {
+    size_t D = hdr.d_model;
+    size_t F = hdr.d_ff;
+    size_t n_sg_d = D / B243_SG;
+    size_t n_sg_f = F / B243_SG;
+    const uint8_t *p = base;
+    size_t b243_b = 0u;
+    LayerView lv;
+
+    lv.ln1_g = reinterpret_cast<const float *>(p); p += D * sizeof(float);
+    lv.ln1_b = reinterpret_cast<const float *>(p); p += D * sizeof(float);
+
+    lv.qkv_sc = reinterpret_cast<const float *>(p); p += 3u * D * sizeof(float);
+    lv.qkv_pk = reinterpret_cast<const uint32_t *>(p);
+    { size_t b = 3u * D * n_sg_d * 32u * sizeof(uint32_t); p += b; b243_b += b; }
+
+    lv.proj_sc = reinterpret_cast<const float *>(p); p += D * sizeof(float);
+    lv.proj_pk = reinterpret_cast<const uint32_t *>(p);
+    { size_t b = D * n_sg_d * 32u * sizeof(uint32_t); p += b; b243_b += b; }
+
+    lv.ln2_g = reinterpret_cast<const float *>(p); p += D * sizeof(float);
+    lv.ln2_b = reinterpret_cast<const float *>(p); p += D * sizeof(float);
+
+    lv.ff_up_sc = reinterpret_cast<const float *>(p); p += F * sizeof(float);
+    lv.ff_up_pk = reinterpret_cast<const uint32_t *>(p);
+    { size_t b = F * n_sg_d * 32u * sizeof(uint32_t); p += b; b243_b += b; }
+
+    lv.ff_dn_sc = reinterpret_cast<const float *>(p); p += D * sizeof(float);
+    lv.ff_dn_pk = reinterpret_cast<const uint32_t *>(p);
+    { size_t b = D * n_sg_f * 32u * sizeof(uint32_t); p += b; b243_b += b; }
+
+    if (b243_out) *b243_out += b243_b;
+    return lv;
 }
 
 static size_t map_model_views(const XenoHeader &hdr, const uint8_t *base,
@@ -467,9 +631,7 @@ static size_t map_model_views(const XenoHeader &hdr, const uint8_t *base,
                               std::vector<LayerView> &layers,
                               const float **ln_f_g, const float **ln_f_b) {
     size_t D = hdr.d_model;
-    size_t F = hdr.d_ff;
-    size_t n_sg_d = D / B243_SG;
-    size_t n_sg_f = F / B243_SG;
+    size_t layer_sz = compute_layer_bytes(hdr);
     const uint8_t *p = base;
 
     *tok_emb = reinterpret_cast<const uint16_t *>(p);
@@ -480,47 +642,25 @@ static size_t map_model_views(const XenoHeader &hdr, const uint8_t *base,
     layers.resize(hdr.n_layers);
     size_t b243_bytes = 0u;
     for (uint32_t l = 0; l < hdr.n_layers; ++l) {
-        LayerView &lv = layers[l];
-        lv.ln1_g = reinterpret_cast<const float *>(p); p += D * sizeof(float);
-        lv.ln1_b = reinterpret_cast<const float *>(p); p += D * sizeof(float);
-
-        lv.qkv_sc = reinterpret_cast<const float *>(p); p += 3u * D * sizeof(float);
-        lv.qkv_pk = reinterpret_cast<const uint32_t *>(p);
-        size_t qkv_b = 3u * D * n_sg_d * 32u * sizeof(uint32_t);
-        p += qkv_b; b243_bytes += qkv_b;
-
-        lv.proj_sc = reinterpret_cast<const float *>(p); p += D * sizeof(float);
-        lv.proj_pk = reinterpret_cast<const uint32_t *>(p);
-        size_t pr_b = D * n_sg_d * 32u * sizeof(uint32_t);
-        p += pr_b; b243_bytes += pr_b;
-
-        lv.ln2_g = reinterpret_cast<const float *>(p); p += D * sizeof(float);
-        lv.ln2_b = reinterpret_cast<const float *>(p); p += D * sizeof(float);
-
-        lv.ff_up_sc = reinterpret_cast<const float *>(p); p += F * sizeof(float);
-        lv.ff_up_pk = reinterpret_cast<const uint32_t *>(p);
-        size_t up_b = F * n_sg_d * 32u * sizeof(uint32_t);
-        p += up_b; b243_bytes += up_b;
-
-        lv.ff_dn_sc = reinterpret_cast<const float *>(p); p += D * sizeof(float);
-        lv.ff_dn_pk = reinterpret_cast<const uint32_t *>(p);
-        size_t dn_b = D * n_sg_f * 32u * sizeof(uint32_t);
-        p += dn_b; b243_bytes += dn_b;
+        layers[l] = map_single_layer(hdr, p, &b243_bytes);
+        p += layer_sz;
     }
     *ln_f_g = reinterpret_cast<const float *>(p); p += D * sizeof(float);
     *ln_f_b = reinterpret_cast<const float *>(p); p += D * sizeof(float);
     return b243_bytes;
 }
 
+/* ---------- Device-local Workspace ---------- */
+
 struct Workspace {
     float *x, *h, *qkv, *attn_out, *proj_out, *ff_mid, *ff_out;
-    float *logits, *x_scale, *scores_buf;
-    int *xq_i32, *next_tok;
-    uint64_t *b6_tag;
+    float *logits, *x_scale, *scores_buf, *arg_vals;
+    int *xq_i32, *arg_idxs, *d_cur_tok, *d_gen_tokens;
+    uint64_t *d_b6_tag;
     std::vector<float *> k_cache, v_cache;
 };
 
-static void alloc_workspace(const XenoHeader &hdr, Workspace &ws) {
+static void alloc_workspace(const XenoHeader &hdr, Workspace &ws, int max_gen_steps) {
     int D = (int)hdr.d_model;
     int F = (int)hdr.d_ff;
     int V = (int)hdr.vocab_size;
@@ -529,28 +669,31 @@ static void alloc_workspace(const XenoHeader &hdr, Workspace &ws) {
     int hd = D / H;
     int max_cols = (F > D) ? F : D;
 
-    CUDA_CHECK(cudaMallocManaged(&ws.x, (size_t)D * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.h, (size_t)D * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.qkv, (size_t)(3 * D) * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.attn_out, (size_t)D * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.proj_out, (size_t)D * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.ff_mid, (size_t)F * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.ff_out, (size_t)D * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.logits, (size_t)V * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.x_scale, sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.scores_buf, (size_t)H * (size_t)S * sizeof(float)));
-    CUDA_CHECK(cudaMallocManaged(&ws.xq_i32, (size_t)(max_cols / 4) * sizeof(int)));
-    CUDA_CHECK(cudaMallocManaged(&ws.next_tok, sizeof(int)));
-    CUDA_CHECK(cudaMallocManaged(&ws.b6_tag, sizeof(uint64_t)));
+    CUDA_CHECK(cudaMalloc(&ws.x, (size_t)D * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.h, (size_t)D * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.qkv, (size_t)(3 * D) * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.attn_out, (size_t)D * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.proj_out, (size_t)D * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.ff_mid, (size_t)F * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.ff_out, (size_t)D * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.logits, (size_t)V * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.x_scale, sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.scores_buf, (size_t)H * (size_t)S * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.arg_vals, (size_t)ARGMAX_BLOCKS * sizeof(float)));
+    CUDA_CHECK(cudaMalloc(&ws.xq_i32, (size_t)(max_cols / 4) * sizeof(int)));
+    CUDA_CHECK(cudaMalloc(&ws.arg_idxs, (size_t)ARGMAX_BLOCKS * sizeof(int)));
+    CUDA_CHECK(cudaMalloc(&ws.d_cur_tok, sizeof(int)));
+    CUDA_CHECK(cudaMalloc(&ws.d_gen_tokens, (size_t)((max_gen_steps > 0) ? max_gen_steps : 1) * sizeof(int)));
+    CUDA_CHECK(cudaMalloc(&ws.d_b6_tag, sizeof(uint64_t)));
 
     ws.k_cache.resize(hdr.n_layers);
     ws.v_cache.resize(hdr.n_layers);
     size_t kv_sz = (size_t)H * (size_t)S * (size_t)hd * sizeof(float);
     for (uint32_t l = 0; l < hdr.n_layers; ++l) {
-        CUDA_CHECK(cudaMallocManaged(&ws.k_cache[l], kv_sz));
-        CUDA_CHECK(cudaMallocManaged(&ws.v_cache[l], kv_sz));
-        memset(ws.k_cache[l], 0, kv_sz);
-        memset(ws.v_cache[l], 0, kv_sz);
+        CUDA_CHECK(cudaMalloc(&ws.k_cache[l], kv_sz));
+        CUDA_CHECK(cudaMalloc(&ws.v_cache[l], kv_sz));
+        CUDA_CHECK(cudaMemset(ws.k_cache[l], 0, kv_sz));
+        CUDA_CHECK(cudaMemset(ws.v_cache[l], 0, kv_sz));
     }
 }
 
@@ -565,53 +708,108 @@ static void free_workspace(Workspace &ws) {
     CUDA_CHECK(cudaFree(ws.logits));
     CUDA_CHECK(cudaFree(ws.x_scale));
     CUDA_CHECK(cudaFree(ws.scores_buf));
+    CUDA_CHECK(cudaFree(ws.arg_vals));
     CUDA_CHECK(cudaFree(ws.xq_i32));
-    CUDA_CHECK(cudaFree(ws.next_tok));
-    CUDA_CHECK(cudaFree(ws.b6_tag));
+    CUDA_CHECK(cudaFree(ws.arg_idxs));
+    CUDA_CHECK(cudaFree(ws.d_cur_tok));
+    CUDA_CHECK(cudaFree(ws.d_gen_tokens));
+    CUDA_CHECK(cudaFree(ws.d_b6_tag));
     for (float *p : ws.k_cache) CUDA_CHECK(cudaFree(p));
     for (float *p : ws.v_cache) CUDA_CHECK(cudaFree(p));
 }
 
-static int forward_token(const XenoHeader &hdr,
-                         const uint16_t *tok_emb, const uint16_t *pos_emb,
-                         const std::vector<LayerView> &layers,
-                         const float *ln_f_g, const float *ln_f_b,
-                         Workspace &ws, int tok, int pos, int compute_logits) {
+static inline void launch_layer_kernels(const XenoHeader &hdr, const LayerView &lv,
+                                        Workspace &ws, uint32_t l, int pos, cudaStream_t stream) {
     int D = (int)hdr.d_model;
     int F = (int)hdr.d_ff;
-    int V = (int)hdr.vocab_size;
     int H = (int)hdr.n_heads;
     int S = (int)hdr.max_seq;
     int hd = D / H;
-    int wpb = 8; /* 256 / 32 warps per block */
+    int wpb = 8;
 
-    k_embed_add<<<(D + 255) / 256, 256>>>(ws.x, tok_emb, pos_emb, tok, pos, D);
-    for (uint32_t l = 0; l < hdr.n_layers; ++l) {
-        const LayerView &lv = layers[l];
-        k_layernorm<<<1, 256>>>(ws.h, ws.x, lv.ln1_g, lv.ln1_b, D);
-        k_quant_act_i8<<<1, 256>>>(ws.xq_i32, ws.x_scale, ws.h, D);
-        k_b243_dp4a_gemv<<<(3 * D + wpb - 1) / wpb, 256>>>(ws.qkv, lv.qkv_pk, lv.qkv_sc, ws.xq_i32, ws.x_scale, 3 * D, D);
-        k_kv_attn_decode<<<H, 128>>>(ws.attn_out, ws.qkv, ws.k_cache[l], ws.v_cache[l], ws.scores_buf, pos, D, H, hd, S);
-        k_quant_act_i8<<<1, 256>>>(ws.xq_i32, ws.x_scale, ws.attn_out, D);
-        k_b243_dp4a_gemv<<<(D + wpb - 1) / wpb, 256>>>(ws.proj_out, lv.proj_pk, lv.proj_sc, ws.xq_i32, ws.x_scale, D, D);
-        k_residual_add<<<(D + 255) / 256, 256>>>(ws.x, ws.proj_out, D);
+    k_layernorm_quant_i8<<<1, 256, 0, stream>>>(ws.h, ws.xq_i32, ws.x_scale, ws.x, lv.ln1_g, lv.ln1_b, D);
+    k_b243_dp4a_gemv<<<(3 * D + wpb - 1) / wpb, 256, 0, stream>>>(ws.qkv, lv.qkv_pk, lv.qkv_sc, ws.xq_i32, ws.x_scale, 3 * D, D);
+    k_kv_attn_decode<<<H, 128, 0, stream>>>(ws.attn_out, ws.qkv, ws.k_cache[l], ws.v_cache[l], ws.scores_buf, pos, D, H, hd, S);
+    k_quant_act_i8<<<1, 256, 0, stream>>>(ws.xq_i32, ws.x_scale, ws.attn_out, D);
+    k_b243_dp4a_gemv<<<(D + wpb - 1) / wpb, 256, 0, stream>>>(ws.proj_out, lv.proj_pk, lv.proj_sc, ws.xq_i32, ws.x_scale, D, D);
+    k_residual_add<<<(D + 255) / 256, 256, 0, stream>>>(ws.x, ws.proj_out, D);
 
-        k_layernorm<<<1, 256>>>(ws.h, ws.x, lv.ln2_g, lv.ln2_b, D);
-        k_quant_act_i8<<<1, 256>>>(ws.xq_i32, ws.x_scale, ws.h, D);
-        k_b243_dp4a_gemv<<<(F + wpb - 1) / wpb, 256>>>(ws.ff_mid, lv.ff_up_pk, lv.ff_up_sc, ws.xq_i32, ws.x_scale, F, D);
-        k_b9_lean4_gelu<<<(F + 255) / 256, 256>>>(ws.ff_mid, F);
-        k_quant_act_i8<<<1, 256>>>(ws.xq_i32, ws.x_scale, ws.ff_mid, F);
-        k_b243_dp4a_gemv<<<(D + wpb - 1) / wpb, 256>>>(ws.ff_out, lv.ff_dn_pk, lv.ff_dn_sc, ws.xq_i32, ws.x_scale, D, F);
-        k_residual_add<<<(D + 255) / 256, 256>>>(ws.x, ws.ff_out, D);
-    }
-
-    if (!compute_logits) return -1;
-    k_layernorm<<<1, 256>>>(ws.h, ws.x, ln_f_g, ln_f_b, D);
-    k_lm_head_bf16_gemv<<<(V + wpb - 1) / wpb, 256>>>(ws.logits, tok_emb, ws.h, V, D);
-    k_argmax_f32<<<1, 256>>>(ws.next_tok, ws.logits, V);
-    CUDA_CHECK(cudaDeviceSynchronize());
-    return *ws.next_tok;
+    k_layernorm_quant_i8<<<1, 256, 0, stream>>>(ws.h, ws.xq_i32, ws.x_scale, ws.x, lv.ln2_g, lv.ln2_b, D);
+    k_b243_dp4a_gemv<<<(F + wpb - 1) / wpb, 256, 0, stream>>>(ws.ff_mid, lv.ff_up_pk, lv.ff_up_sc, ws.xq_i32, ws.x_scale, F, D);
+    k_b9_lean4_gelu<<<(F + 255) / 256, 256, 0, stream>>>(ws.ff_mid, F);
+    k_quant_act_i8<<<1, 256, 0, stream>>>(ws.xq_i32, ws.x_scale, ws.ff_mid, F);
+    k_b243_dp4a_gemv<<<(D + wpb - 1) / wpb, 256, 0, stream>>>(ws.ff_out, lv.ff_dn_pk, lv.ff_dn_sc, ws.xq_i32, ws.x_scale, D, F);
+    k_residual_add<<<(D + 255) / 256, 256, 0, stream>>>(ws.x, ws.ff_out, D);
 }
+
+static inline void launch_lm_head_argmax(const XenoHeader &hdr,
+                                         const uint16_t *tok_emb,
+                                         const float *ln_f_g, const float *ln_f_b,
+                                         Workspace &ws, int *d_out_slot, cudaStream_t stream) {
+    int D = (int)hdr.d_model;
+    int V = (int)hdr.vocab_size;
+    int wpb = 8;
+    k_layernorm<<<1, 256, 0, stream>>>(ws.h, ws.x, ln_f_g, ln_f_b, D);
+    k_lm_head_bf16_gemv<<<(V + wpb - 1) / wpb, 256, 0, stream>>>(ws.logits, tok_emb, ws.h, V, D);
+    k_argmax_stage1<<<ARGMAX_BLOCKS, 256, 0, stream>>>(ws.arg_vals, ws.arg_idxs, ws.logits, V);
+    k_argmax_stage2<<<1, ARGMAX_BLOCKS, 0, stream>>>(ws.d_cur_tok, d_out_slot, ws.arg_vals, ws.arg_idxs, ARGMAX_BLOCKS);
+}
+
+static void launch_forward_resident(const XenoHeader &hdr,
+                                    const uint16_t *tok_emb, const uint16_t *pos_emb,
+                                    const std::vector<LayerView> &layers,
+                                    const float *ln_f_g, const float *ln_f_b,
+                                    Workspace &ws, const int *d_tok_ptr, int tok_imm,
+                                    int pos, int compute_logits, int *d_out_slot,
+                                    cudaStream_t stream) {
+    int D = (int)hdr.d_model;
+    k_embed_add_dev<<<(D + 255) / 256, 256, 0, stream>>>(ws.x, tok_emb, pos_emb, d_tok_ptr, tok_imm, pos, D);
+    for (uint32_t l = 0; l < hdr.n_layers; ++l) {
+        launch_layer_kernels(hdr, layers[l], ws, l, pos, stream);
+    }
+    if (compute_logits) {
+        launch_lm_head_argmax(hdr, tok_emb, ln_f_g, ln_f_b, ws, d_out_slot, stream);
+    }
+}
+
+static void launch_forward_xvm_ring(const XenoHeader &hdr,
+                                    const uint16_t *d_tok_emb, const uint16_t *d_pos_emb,
+                                    const uint8_t *h_layers_base, size_t layer_sz,
+                                    uint8_t *d_ring[2],
+                                    const float *d_ln_f_g, const float *d_ln_f_b,
+                                    Workspace &ws, const int *d_tok_ptr, int tok_imm,
+                                    int pos, int compute_logits, int *d_out_slot,
+                                    cudaStream_t s_comp, cudaStream_t s_xfer,
+                                    cudaEvent_t ev_ready[2], cudaEvent_t ev_done[2]) {
+    int D = (int)hdr.d_model;
+    k_embed_add_dev<<<(D + 255) / 256, 256, 0, s_comp>>>(ws.x, d_tok_emb, d_pos_emb, d_tok_ptr, tok_imm, pos, D);
+
+    /* Prefetch layer 0 into slot 0 */
+    CUDA_CHECK(cudaStreamWaitEvent(s_xfer, ev_done[0], 0));
+    CUDA_CHECK(cudaMemcpyAsync(d_ring[0], h_layers_base, layer_sz, cudaMemcpyHostToDevice, s_xfer));
+    CUDA_CHECK(cudaEventRecord(ev_ready[0], s_xfer));
+
+    for (uint32_t l = 0; l < hdr.n_layers; ++l) {
+        int slot = (int)(l & 1u);
+        if (l + 1u < hdr.n_layers) {
+            int nslot = (int)((l + 1u) & 1u);
+            CUDA_CHECK(cudaStreamWaitEvent(s_xfer, ev_done[nslot], 0));
+            CUDA_CHECK(cudaMemcpyAsync(d_ring[nslot],
+                                       h_layers_base + (size_t)(l + 1u) * layer_sz,
+                                       layer_sz, cudaMemcpyHostToDevice, s_xfer));
+            CUDA_CHECK(cudaEventRecord(ev_ready[nslot], s_xfer));
+        }
+        CUDA_CHECK(cudaStreamWaitEvent(s_comp, ev_ready[slot], 0));
+        LayerView lv = map_single_layer(hdr, d_ring[slot], nullptr);
+        launch_layer_kernels(hdr, lv, ws, l, pos, s_comp);
+        CUDA_CHECK(cudaEventRecord(ev_done[slot], s_comp));
+    }
+    if (compute_logits) {
+        launch_lm_head_argmax(hdr, d_tok_emb, d_ln_f_g, d_ln_f_b, ws, d_out_slot, s_comp);
+    }
+}
+
+/* ---------- Self-test ---------- */
 
 static int run_selftest(void) {
     XenoHeader hdr;
@@ -626,47 +824,62 @@ static int run_selftest(void) {
     hdr.profile = 1;
     hdr.payload_bytes = compute_payload_bytes(hdr);
 
-    uint8_t *payload = nullptr;
-    CUDA_CHECK(cudaMallocManaged(&payload, hdr.payload_bytes));
-    memset(payload, 0, hdr.payload_bytes);
-
-    uint16_t *tok_emb = reinterpret_cast<uint16_t *>(payload);
+    std::vector<uint8_t> h_payload(hdr.payload_bytes, 0);
+    uint16_t *tok_emb_h = reinterpret_cast<uint16_t *>(h_payload.data());
     for (size_t i = 0; i < (size_t)hdr.vocab_size * hdr.d_model; ++i) {
-        tok_emb[i] = f32_to_bf16_rn((float)((int)(i % 17) - 8) * 0.01f);
+        tok_emb_h[i] = f32_to_bf16_rn((float)((int)(i % 17) - 8) * 0.01f);
     }
-    uint16_t *pos_emb = tok_emb + (size_t)hdr.vocab_size * hdr.d_model;
+    uint16_t *pos_emb_h = tok_emb_h + (size_t)hdr.vocab_size * hdr.d_model;
     for (size_t i = 0; i < (size_t)hdr.max_seq * hdr.d_model; ++i) {
-        pos_emb[i] = f32_to_bf16_rn(0.005f);
+        pos_emb_h[i] = f32_to_bf16_rn(0.005f);
     }
+    const uint16_t *te_h = nullptr, *pe_h = nullptr;
+    const float *lfg_h = nullptr, *lfb_h = nullptr;
+    std::vector<LayerView> layers_h;
+    map_model_views(hdr, h_payload.data(), &te_h, &pe_h, layers_h, &lfg_h, &lfb_h);
+    for (uint32_t l = 0; l < hdr.n_layers; ++l) {
+        float *g1 = const_cast<float *>(layers_h[l].ln1_g);
+        float *g2 = const_cast<float *>(layers_h[l].ln2_g);
+        for (uint32_t i = 0; i < hdr.d_model; ++i) { g1[i] = 1.0f; g2[i] = 1.0f; }
+    }
+    float *gf = const_cast<float *>(lfg_h);
+    for (uint32_t i = 0; i < hdr.d_model; ++i) gf[i] = 1.0f;
+
+    hdr.payload_crc32c = host_crc32c(h_payload.data(), hdr.payload_bytes);
+    hdr.payload_freivalds61 = host_freivalds61_u32(h_payload.data(), hdr.payload_bytes, 0x58454E4F5631ULL);
+
+    uint8_t *d_payload = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_payload, hdr.payload_bytes));
+    CUDA_CHECK(cudaMemcpy(d_payload, h_payload.data(), hdr.payload_bytes, cudaMemcpyHostToDevice));
+
     const uint16_t *te = nullptr, *pe = nullptr;
     const float *lfg = nullptr, *lfb = nullptr;
     std::vector<LayerView> layers;
-    map_model_views(hdr, payload, &te, &pe, layers, &lfg, &lfb);
-    for (uint32_t l = 0; l < hdr.n_layers; ++l) {
-        float *g1 = const_cast<float *>(layers[l].ln1_g);
-        float *g2 = const_cast<float *>(layers[l].ln2_g);
-        for (uint32_t i = 0; i < hdr.d_model; ++i) { g1[i] = 1.0f; g2[i] = 1.0f; }
-    }
-    float *gf = const_cast<float *>(lfg);
-    for (uint32_t i = 0; i < hdr.d_model; ++i) gf[i] = 1.0f;
-
-    hdr.payload_crc32c = host_crc32c(payload, hdr.payload_bytes);
-    hdr.payload_freivalds61 = host_freivalds61_u32(payload, hdr.payload_bytes, 0x58454E4F5631ULL);
+    map_model_views(hdr, d_payload, &te, &pe, layers, &lfg, &lfb);
 
     Workspace ws;
-    alloc_workspace(hdr, ws);
-    int tok = 1;
-    for (int step = 0; step < 4; ++step) {
-        tok = forward_token(hdr, te, pe, layers, lfg, lfb, ws, tok, step, 1);
+    alloc_workspace(hdr, ws, 4);
+    cudaStream_t stream = nullptr;
+    CUDA_CHECK(cudaStreamCreate(&stream));
+
+    launch_forward_resident(hdr, te, pe, layers, lfg, lfb, ws, nullptr, 1, 0, 1, ws.d_gen_tokens, stream);
+    for (int step = 1; step < 4; ++step) {
+        launch_forward_resident(hdr, te, pe, layers, lfg, lfb, ws, ws.d_cur_tok, 0, step, 1, ws.d_gen_tokens + step, stream);
     }
-    k_freivalds_logits_tag<<<1, 1>>>(ws.b6_tag, ws.logits, (int)hdr.vocab_size, 0x58454E4F5636ULL);
-    CUDA_CHECK(cudaDeviceSynchronize());
+    k_freivalds_logits_tag<<<1, 1, 0, stream>>>(ws.d_b6_tag, ws.logits, (int)hdr.vocab_size, 0x58454E4F5636ULL);
+    CUDA_CHECK(cudaStreamSynchronize(stream));
+
+    int tok = -1;
+    uint64_t b6_tag = 0;
+    CUDA_CHECK(cudaMemcpy(&tok, ws.d_cur_tok, sizeof(int), cudaMemcpyDeviceToHost));
+    CUDA_CHECK(cudaMemcpy(&b6_tag, ws.d_b6_tag, sizeof(uint64_t), cudaMemcpyDeviceToHost));
 
     printf("[PASS] xeno_infer_engine --selftest: crc32c=%08x f61=%016" PRIx64 " last_tok=%d b6_tag=%016" PRIx64 "\n",
-           hdr.payload_crc32c, hdr.payload_freivalds61, tok, *ws.b6_tag);
+           hdr.payload_crc32c, hdr.payload_freivalds61, tok, b6_tag);
 
+    CUDA_CHECK(cudaStreamDestroy(stream));
     free_workspace(ws);
-    CUDA_CHECK(cudaFree(payload));
+    CUDA_CHECK(cudaFree(d_payload));
     return (tok >= 0 && tok < (int)hdr.vocab_size) ? 0 : 1;
 }
 
@@ -692,16 +905,25 @@ int main(int argc, char **argv) {
         return run_selftest();
     }
     if (argc < 2) {
-        fprintf(stderr, "Usage: %s --selftest | <model.xeno> --tokens id0,id1,... --steps N\n", argv[0]);
+        fprintf(stderr, "Usage: %s --selftest | <model.xeno> --tokens id0,id1,... --steps N [--mode resident|xvm-ring] [--xvm-rr K]\n", argv[0]);
         return 1;
     }
 
     const char *path = argv[1];
     std::string tokens_csv = "1";
+    std::string mode = "resident";
     int steps = 40;
+    int xvm_rr = 0;
     for (int i = 2; i + 1 < argc; ++i) {
         if (std::strcmp(argv[i], "--tokens") == 0) tokens_csv = argv[++i];
         else if (std::strcmp(argv[i], "--steps") == 0) steps = std::atoi(argv[++i]);
+        else if (std::strcmp(argv[i], "--mode") == 0) mode = argv[++i];
+        else if (std::strcmp(argv[i], "--xvm-rr") == 0) xvm_rr = std::atoi(argv[++i]);
+    }
+    if (steps < 1) steps = 1;
+    if (mode != "resident" && mode != "xvm-ring") {
+        fprintf(stderr, "Invalid --mode '%s' (expected resident or xvm-ring)\n", mode.c_str());
+        return 1;
     }
     std::vector<int> prompt = parse_tokens_csv(tokens_csv);
     if (prompt.empty()) { fprintf(stderr, "Empty prompt tokens\n"); return 1; }
@@ -715,8 +937,12 @@ int main(int argc, char **argv) {
     if (std::memcmp(hdr.magic, "XENOV1\0\0", 8) != 0) {
         fprintf(stderr, "Invalid .xeno magic!\n"); std::fclose(fp); return 1;
     }
-    if ((hdr.d_model % B243_SG) != 0 || (hdr.d_ff % B243_SG) != 0 || (hdr.d_model / hdr.n_heads) > 128) {
+    if (hdr.n_heads == 0 || (hdr.d_model % B243_SG) != 0 || (hdr.d_ff % B243_SG) != 0 || (hdr.d_model / hdr.n_heads) > 128) {
         fprintf(stderr, "Unsupported dims: d_model=%u d_ff=%u n_heads=%u\n", hdr.d_model, hdr.d_ff, hdr.n_heads);
+        std::fclose(fp); return 1;
+    }
+    if (prompt.size() > (size_t)hdr.max_seq) {
+        fprintf(stderr, "Prompt length %zu exceeds max_seq %u\n", prompt.size(), hdr.max_seq);
         std::fclose(fp); return 1;
     }
     size_t want_bytes = compute_payload_bytes(hdr);
@@ -726,25 +952,35 @@ int main(int argc, char **argv) {
         std::fclose(fp); return 1;
     }
 
-    uint8_t *payload = nullptr;
-    CUDA_CHECK(cudaMallocManaged(&payload, hdr.payload_bytes));
-    if (std::fread(payload, 1, hdr.payload_bytes, fp) != hdr.payload_bytes) {
-        fprintf(stderr, "Truncated .xeno payload!\n"); std::fclose(fp); return 1;
+    /* Read payload into pinned host memory (used directly by xvm-ring or fast DMA to device). */
+    uint8_t *h_pinned = nullptr;
+    CUDA_CHECK(cudaHostAlloc(&h_pinned, hdr.payload_bytes, cudaHostAllocDefault));
+    if (std::fread(h_pinned, 1, hdr.payload_bytes, fp) != hdr.payload_bytes) {
+        fprintf(stderr, "Truncated .xeno payload!\n");
+        std::fclose(fp);
+        CUDA_CHECK(cudaFreeHost(h_pinned));
+        return 1;
     }
     std::fclose(fp);
 
-    uint32_t crc = host_crc32c(payload, hdr.payload_bytes);
-    uint64_t f61 = host_freivalds61_u32(payload, hdr.payload_bytes, 0x58454E4F5631ULL);
+    uint32_t crc = host_crc32c(h_pinned, hdr.payload_bytes);
+    uint64_t f61 = host_freivalds61_u32(h_pinned, hdr.payload_bytes, 0x58454E4F5631ULL);
     if (crc != hdr.payload_crc32c || f61 != hdr.payload_freivalds61) {
         fprintf(stderr, "INTEGRITY FAIL: crc=%08x/%08x f61=%016" PRIx64 "/%016" PRIx64 "\n",
                 crc, hdr.payload_crc32c, f61, hdr.payload_freivalds61);
+        CUDA_CHECK(cudaFreeHost(h_pinned));
         return 2;
     }
 
-    const uint16_t *tok_emb = nullptr, *pos_emb = nullptr;
-    const float *ln_f_g = nullptr, *ln_f_b = nullptr;
-    std::vector<LayerView> layers;
-    size_t b243_bytes = map_model_views(hdr, payload, &tok_emb, &pos_emb, layers, &ln_f_g, &ln_f_b);
+    size_t layer_sz = compute_layer_bytes(hdr);
+    size_t emb_bytes = ((size_t)hdr.vocab_size + (size_t)hdr.max_seq) * (size_t)hdr.d_model * sizeof(uint16_t);
+    size_t b243_bytes = 0u;
+    {
+        const uint16_t *t0 = nullptr, *p0 = nullptr;
+        const float *g0 = nullptr, *b0 = nullptr;
+        std::vector<LayerView> lv0;
+        b243_bytes = map_model_views(hdr, h_pinned, &t0, &p0, lv0, &g0, &b0);
+    }
 
     printf("XENO_LOAD_OK: gpu=%s sm_%d%d | file_bytes=%llu backbone_bytes=%llu (%.2f MB) | crc32c=%08x f61=%016" PRIx64 "\n",
            prop.name, prop.major, prop.minor,
@@ -753,53 +989,206 @@ int main(int argc, char **argv) {
            (double)b243_bytes / (1024.0 * 1024.0),
            crc, f61);
 
-    Workspace ws;
-    alloc_workspace(hdr, ws);
+    int max_gen = steps;
+    if ((int)prompt.size() + max_gen - 1 > (int)hdr.max_seq) {
+        max_gen = (int)hdr.max_seq - (int)prompt.size() + 1;
+        if (max_gen < 1) max_gen = 1;
+    }
 
-    /* Prefill prompt */
-    int pos = 0;
-    int last_tok = 0;
-    for (size_t i = 0; i < prompt.size() && pos < (int)hdr.max_seq; ++i) {
+    if (mode == "xvm-ring" && xvm_rr <= 0) {
+        size_t lnf_bytes = 2u * (size_t)hdr.d_model * sizeof(float);
+        uint16_t *d_tok_emb = nullptr, *d_pos_emb = nullptr;
+        float *d_ln_f_g = nullptr, *d_ln_f_b = nullptr;
+        uint8_t *d_ring[2] = {nullptr, nullptr};
+
+        size_t tok_b = (size_t)hdr.vocab_size * (size_t)hdr.d_model * sizeof(uint16_t);
+        size_t pos_b = (size_t)hdr.max_seq * (size_t)hdr.d_model * sizeof(uint16_t);
+        const uint8_t *h_layers_base = h_pinned + emb_bytes;
+        const uint8_t *h_lnf_base = h_layers_base + (size_t)hdr.n_layers * layer_sz;
+
+        CUDA_CHECK(cudaMalloc(&d_tok_emb, tok_b));
+        CUDA_CHECK(cudaMalloc(&d_pos_emb, pos_b));
+        CUDA_CHECK(cudaMalloc(&d_ln_f_g, (size_t)hdr.d_model * sizeof(float)));
+        CUDA_CHECK(cudaMalloc(&d_ln_f_b, (size_t)hdr.d_model * sizeof(float)));
+        CUDA_CHECK(cudaMalloc(&d_ring[0], layer_sz));
+        CUDA_CHECK(cudaMalloc(&d_ring[1], layer_sz));
+
+        CUDA_CHECK(cudaMemcpy(d_tok_emb, h_pinned, tok_b, cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_pos_emb, h_pinned + tok_b, pos_b, cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_ln_f_g, h_lnf_base, lnf_bytes / 2u, cudaMemcpyHostToDevice));
+        CUDA_CHECK(cudaMemcpy(d_ln_f_b, h_lnf_base + lnf_bytes / 2u, lnf_bytes / 2u, cudaMemcpyHostToDevice));
+
+        cudaStream_t s_comp = nullptr, s_xfer = nullptr;
+        cudaEvent_t ev_ready[2], ev_done[2], ev0, ev1;
+        CUDA_CHECK(cudaStreamCreate(&s_comp));
+        CUDA_CHECK(cudaStreamCreate(&s_xfer));
+        for (int s = 0; s < 2; ++s) {
+            CUDA_CHECK(cudaEventCreateWithFlags(&ev_ready[s], cudaEventDisableTiming));
+            CUDA_CHECK(cudaEventCreateWithFlags(&ev_done[s], cudaEventDisableTiming));
+            CUDA_CHECK(cudaEventRecord(ev_done[s], s_comp));
+        }
+        CUDA_CHECK(cudaEventCreate(&ev0));
+        CUDA_CHECK(cudaEventCreate(&ev1));
+
+        Workspace ws;
+        alloc_workspace(hdr, ws, max_gen);
+
+        int pos = 0;
+        for (size_t i = 0; i < prompt.size(); ++i) {
+            int is_last = (i + 1 == prompt.size()) ? 1 : 0;
+            launch_forward_xvm_ring(hdr, d_tok_emb, d_pos_emb, h_layers_base, layer_sz, d_ring,
+                                    d_ln_f_g, d_ln_f_b, ws, nullptr, prompt[i], pos, is_last,
+                                    is_last ? ws.d_gen_tokens : nullptr,
+                                    s_comp, s_xfer, ev_ready, ev_done);
+            pos++;
+        }
+        CUDA_CHECK(cudaStreamSynchronize(s_comp));
+
+        CUDA_CHECK(cudaEventRecord(ev0, s_comp));
+        for (int s = 1; s < max_gen; ++s) {
+            launch_forward_xvm_ring(hdr, d_tok_emb, d_pos_emb, h_layers_base, layer_sz, d_ring,
+                                    d_ln_f_g, d_ln_f_b, ws, ws.d_cur_tok, 0, pos, 1,
+                                    ws.d_gen_tokens + s, s_comp, s_xfer, ev_ready, ev_done);
+            pos++;
+        }
+        CUDA_CHECK(cudaEventRecord(ev1, s_comp));
+        CUDA_CHECK(cudaEventSynchronize(ev1));
+        float gpu_ms = 0.0f;
+        CUDA_CHECK(cudaEventElapsedTime(&gpu_ms, ev0, ev1));
+
+        k_freivalds_logits_tag<<<1, 1, 0, s_comp>>>(ws.d_b6_tag, ws.logits, (int)hdr.vocab_size, 0x58454E4F5636ULL);
+        std::vector<int> gen(max_gen);
+        uint64_t b6_tag = 0;
+        CUDA_CHECK(cudaMemcpyAsync(gen.data(), ws.d_gen_tokens, (size_t)max_gen * sizeof(int), cudaMemcpyDeviceToHost, s_comp));
+        CUDA_CHECK(cudaMemcpyAsync(&b6_tag, ws.d_b6_tag, sizeof(uint64_t), cudaMemcpyDeviceToHost, s_comp));
+        CUDA_CHECK(cudaStreamSynchronize(s_comp));
+
+        printf("GENERATED_TOKENS:");
+        for (size_t i = 0; i < gen.size(); ++i) printf("%s%d", (i == 0 ? " " : ","), gen[i]);
+        printf("\n");
+        int decoded = max_gen - 1;
+        double tok_s = (gpu_ms > 0.0f && decoded > 0) ? ((double)decoded / ((double)gpu_ms * 1e-3)) : 0.0;
+        double saved_pct = (hdr.n_layers > 2u) ? (100.0 * (double)(hdr.n_layers - 2u) / (double)hdr.n_layers) : 0.0;
+        printf("DECODE_STATS: steps=%d gpu_ms=%.3f tok_s=%.2f b6_tag=%016" PRIx64 "\n",
+               max_gen, gpu_ms, tok_s, b6_tag);
+        printf("XVM_RING_STATS: slots=2 n_layers=%u layer_bytes=%llu vram_saved_pct=%.1f gpu_ms=%.3f tok_s=%.2f\n",
+               hdr.n_layers, (unsigned long long)layer_sz, saved_pct, gpu_ms, tok_s);
+
+        CUDA_CHECK(cudaEventDestroy(ev0));
+        CUDA_CHECK(cudaEventDestroy(ev1));
+        for (int s = 0; s < 2; ++s) {
+            CUDA_CHECK(cudaEventDestroy(ev_ready[s]));
+            CUDA_CHECK(cudaEventDestroy(ev_done[s]));
+        }
+        CUDA_CHECK(cudaStreamDestroy(s_comp));
+        CUDA_CHECK(cudaStreamDestroy(s_xfer));
+        free_workspace(ws);
+        CUDA_CHECK(cudaFree(d_ring[0]));
+        CUDA_CHECK(cudaFree(d_ring[1]));
+        CUDA_CHECK(cudaFree(d_ln_f_g));
+        CUDA_CHECK(cudaFree(d_ln_f_b));
+        CUDA_CHECK(cudaFree(d_pos_emb));
+        CUDA_CHECK(cudaFree(d_tok_emb));
+        CUDA_CHECK(cudaFreeHost(h_pinned));
+        return 0;
+    }
+
+    /* Device-local resident payload (shared read-only across 1 or K XVM round-robin workers). */
+    uint8_t *d_payload = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_payload, hdr.payload_bytes));
+    CUDA_CHECK(cudaMemcpy(d_payload, h_pinned, hdr.payload_bytes, cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaFreeHost(h_pinned));
+
+    const uint16_t *tok_emb = nullptr, *pos_emb = nullptr;
+    const float *ln_f_g = nullptr, *ln_f_b = nullptr;
+    std::vector<LayerView> layers;
+    map_model_views(hdr, d_payload, &tok_emb, &pos_emb, layers, &ln_f_g, &ln_f_b);
+
+    int n_workers = (xvm_rr > 0) ? xvm_rr : 1;
+    std::vector<Workspace> wss(n_workers);
+    std::vector<cudaStream_t> streams(n_workers);
+    for (int w = 0; w < n_workers; ++w) {
+        alloc_workspace(hdr, wss[w], max_gen);
+        CUDA_CHECK(cudaStreamCreate(&streams[w]));
+    }
+
+    /* Prefill (round-robin across workers, zero inter-step host sync). */
+    for (size_t i = 0; i < prompt.size(); ++i) {
         int is_last = (i + 1 == prompt.size()) ? 1 : 0;
-        last_tok = forward_token(hdr, tok_emb, pos_emb, layers, ln_f_g, ln_f_b, ws, prompt[i], pos, is_last);
-        pos++;
+        for (int w = 0; w < n_workers; ++w) {
+            launch_forward_resident(hdr, tok_emb, pos_emb, layers, ln_f_g, ln_f_b,
+                                    wss[w], nullptr, prompt[i], (int)i, is_last,
+                                    is_last ? wss[w].d_gen_tokens : nullptr, streams[w]);
+        }
     }
-
-    std::vector<int> gen;
-    gen.reserve((size_t)steps);
-    gen.push_back(last_tok);
-
-    cudaEvent_t ev0, ev1;
-    CUDA_CHECK(cudaEventCreate(&ev0));
-    CUDA_CHECK(cudaEventCreate(&ev1));
-    CUDA_CHECK(cudaEventRecord(ev0));
-    int cur = last_tok;
-    for (int s = 1; s < steps && pos < (int)hdr.max_seq; ++s) {
-        cur = forward_token(hdr, tok_emb, pos_emb, layers, ln_f_g, ln_f_b, ws, cur, pos, 1);
-        gen.push_back(cur);
-        pos++;
-    }
-    CUDA_CHECK(cudaEventRecord(ev1));
-    CUDA_CHECK(cudaEventSynchronize(ev1));
-    float gpu_ms = 0.0f;
-    CUDA_CHECK(cudaEventElapsedTime(&gpu_ms, ev0, ev1));
-
-    k_freivalds_logits_tag<<<1, 1>>>(ws.b6_tag, ws.logits, (int)hdr.vocab_size, 0x58454E4F5636ULL);
     CUDA_CHECK(cudaDeviceSynchronize());
 
-    printf("GENERATED_TOKENS:");
-    for (size_t i = 0; i < gen.size(); ++i) {
-        printf("%s%d", (i == 0 ? " " : ","), gen[i]);
+    int base_pos = (int)prompt.size();
+    float gpu_ms = 0.0f;
+    if (n_workers == 1) {
+        cudaEvent_t ev0, ev1;
+        CUDA_CHECK(cudaEventCreate(&ev0));
+        CUDA_CHECK(cudaEventCreate(&ev1));
+        CUDA_CHECK(cudaEventRecord(ev0, streams[0]));
+        for (int s = 1; s < max_gen; ++s) {
+            launch_forward_resident(hdr, tok_emb, pos_emb, layers, ln_f_g, ln_f_b,
+                                    wss[0], wss[0].d_cur_tok, 0, base_pos + s - 1, 1,
+                                    wss[0].d_gen_tokens + s, streams[0]);
+        }
+        CUDA_CHECK(cudaEventRecord(ev1, streams[0]));
+        CUDA_CHECK(cudaEventSynchronize(ev1));
+        CUDA_CHECK(cudaEventElapsedTime(&gpu_ms, ev0, ev1));
+        CUDA_CHECK(cudaEventDestroy(ev0));
+        CUDA_CHECK(cudaEventDestroy(ev1));
+    } else {
+        auto t0 = std::chrono::steady_clock::now();
+        for (int s = 1; s < max_gen; ++s) {
+            for (int w = 0; w < n_workers; ++w) {
+                launch_forward_resident(hdr, tok_emb, pos_emb, layers, ln_f_g, ln_f_b,
+                                        wss[w], wss[w].d_cur_tok, 0, base_pos + s - 1, 1,
+                                        wss[w].d_gen_tokens + s, streams[w]);
+            }
+        }
+        for (int w = 0; w < n_workers; ++w) {
+            CUDA_CHECK(cudaStreamSynchronize(streams[w]));
+        }
+        auto t1 = std::chrono::steady_clock::now();
+        gpu_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
     }
-    printf("\n");
-    int decoded = (int)gen.size() - 1;
-    double tok_s = (gpu_ms > 0.0f && decoded > 0) ? ((double)decoded / ((double)gpu_ms * 1e-3)) : 0.0;
-    printf("DECODE_STATS: steps=%d gpu_ms=%.3f tok_s=%.2f b6_tag=%016" PRIx64 "\n",
-           (int)gen.size(), gpu_ms, tok_s, *ws.b6_tag);
 
-    CUDA_CHECK(cudaEventDestroy(ev0));
-    CUDA_CHECK(cudaEventDestroy(ev1));
-    free_workspace(ws);
-    CUDA_CHECK(cudaFree(payload));
+    std::vector<uint64_t> tags(n_workers, 0);
+    for (int w = 0; w < n_workers; ++w) {
+        k_freivalds_logits_tag<<<1, 1, 0, streams[w]>>>(wss[w].d_b6_tag, wss[w].logits, (int)hdr.vocab_size, 0x58454E4F5636ULL);
+        CUDA_CHECK(cudaMemcpyAsync(&tags[w], wss[w].d_b6_tag, sizeof(uint64_t), cudaMemcpyDeviceToHost, streams[w]));
+    }
+    std::vector<int> gen(max_gen);
+    CUDA_CHECK(cudaMemcpyAsync(gen.data(), wss[0].d_gen_tokens, (size_t)max_gen * sizeof(int), cudaMemcpyDeviceToHost, streams[0]));
+    for (int w = 0; w < n_workers; ++w) CUDA_CHECK(cudaStreamSynchronize(streams[w]));
+
+    printf("GENERATED_TOKENS:");
+    for (size_t i = 0; i < gen.size(); ++i) printf("%s%d", (i == 0 ? " " : ","), gen[i]);
+    printf("\n");
+
+    int decoded = max_gen - 1;
+    double per_w_tok_s = (gpu_ms > 0.0f && decoded > 0) ? ((double)decoded / ((double)gpu_ms * 1e-3)) : 0.0;
+    printf("DECODE_STATS: steps=%d gpu_ms=%.3f tok_s=%.2f b6_tag=%016" PRIx64 "\n",
+           max_gen, gpu_ms, per_w_tok_s, tags[0]);
+
+    if (n_workers > 1) {
+        int all_match = 1;
+        for (int w = 1; w < n_workers; ++w) {
+            if (tags[w] != tags[0]) all_match = 0;
+        }
+        int total_decoded = n_workers * decoded;
+        double agg_tok_s = (gpu_ms > 0.0f && total_decoded > 0) ? ((double)total_decoded / ((double)gpu_ms * 1e-3)) : 0.0;
+        printf("XVM_RR_STATS: workers=%d total_decoded=%d gpu_ms=%.3f agg_tok_s=%.2f per_worker_tok_s=%.2f all_b6_match=%d\n",
+               n_workers, total_decoded, gpu_ms, agg_tok_s, per_w_tok_s, all_match);
+    }
+
+    for (int w = 0; w < n_workers; ++w) {
+        CUDA_CHECK(cudaStreamDestroy(streams[w]));
+        free_workspace(wss[w]);
+    }
+    CUDA_CHECK(cudaFree(d_payload));
     return 0;
 }
