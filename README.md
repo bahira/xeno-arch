@@ -174,6 +174,16 @@ python3 tools/build_pages.py
 python3 -m pytest -v tests
 ```
 
+## DGX Spark CUDA (`B12 OMEGA-BOLTZMANN` on `GB10 sm_121`)
+
+Zero-dependency CUDA C++17 exact zero-MCMC sampler (`native/b12_boltzmann_cuda.cu`): builds the exact `B11`/`B12` monotonic telescoping partition in coherent unified memory (`cudaMallocManaged`), broadcasts `QtCtx` via `__constant__` memory, and launches **`1,048,576` independent exact Boltzmann draws** (`TVD = 0.0`, zero burn-in, self-verifies `NQ=12` exact TVD + benchmarks `NQ=20` and `NQ=24`):
+
+```bash
+git pull && bash native/dgx_spark_bench.sh
+```
+
+CI compiles with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_80`, `sm_90`, and forward-compatible PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
+
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 
 | Option | Use Case | Terms |
