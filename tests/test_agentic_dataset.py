@@ -70,3 +70,26 @@ def test_deterministic_and_valid_schema(tmp_path: Path) -> None:
 
     assert total_calls == s1["tool_calls_valid_json"]
     assert total_py == s1["python_blocks_ast_valid"]
+
+
+def test_all_repo_mined_snippets_clean() -> None:
+    import importlib.util
+    import random
+
+    spec = importlib.util.spec_from_file_location("build_agentic_code_dataset", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    snippets = mod.collect_repo_snippets(ROOT)
+    assert len(snippets) > 0
+    rng = random.Random(0)
+    for sn in snippets:
+        assert sn["rel"] not in {"tools/build_agentic_code_dataset.py", "tests/test_agentic_dataset.py"}
+        assert "<|" not in sn["chunk"] and "|>" not in sn["chunk"]
+        text = mod.gen_repo_mined(rng, [sn])
+        assert mod.verify_tool_calls(text) == 1
+        mod.verify_python_blocks(text)
+        m = re.search(r"<\|tool_result\|>(.*?)<\|/tool_result\|>", text, flags=re.DOTALL)
+        assert m is not None
+        assert "<|" not in m.group(1) and "|>" not in m.group(1)

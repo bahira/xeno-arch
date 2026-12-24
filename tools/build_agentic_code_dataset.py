@@ -530,11 +530,15 @@ def collect_repo_snippets(repo_path: Path, max_files: int = 80) -> list[dict]:
             continue
         if not p.is_file() or p.suffix.lower() not in ALLOWED_EXTS:
             continue
+        if p.name in {"build_agentic_code_dataset.py", "test_agentic_dataset.py"}:
+            continue
         try:
             if p.stat().st_size > 65536 or p.stat().st_size < 40:
                 continue
             raw = p.read_text(encoding="utf-8", errors="ignore")
         except OSError:
+            continue
+        if "<|" in raw or "|>" in raw:
             continue
         clean = redact_secrets(raw)
         lines = clean.splitlines()

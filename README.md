@@ -215,21 +215,23 @@ Raw artifact: [`results/t4_portfolio_results.json`](results/t4_portfolio_results
 | `xeno-lang` `t4_gpu_verify` + `reduce2pass` | `0.0115 ms` / `1.015 ms` (`67M`) | `vec_silu_big`: **`53.51×`** vs CPU · `reduce2pass`: **`85.46×`** (**`264.6 GB/s`**) |
 | `xeno-jepa` `MPPI` (`mask16` fix) | `10.944 ms` (`91 Hz`) | **`1.39×`** (`22.82%` pruned, `drift=1.01e-6`; `pruned ? 1e30f : cost` fix pushed `e7bf726`) |
 
-### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` `800` steps + Zero-PyTorch `.xeno` v1 Engine)
+### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` `800` steps + Zero-PyTorch `.xeno` Engine v2 XVM)
 
-Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `torch 2.14.1+cu130`, `xeno-arch@d560065`).
+Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `torch 2.14.1+cu130`, `xeno-arch@1ba5d69`).
 
 | Benchmark / Track | Format / Mode | Measured Metric |
 | :--- | :--- | :--- |
-| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-FP4X`** (`4.64 bpp`, pure-reg `58r`/`0B smem`) | **`0.480 ms`** · **`288.5 eff-GB/s`** (**`1.10×`** BF16 `0.527 ms` / `262.8 GB/s`) · **`cos=0.999699`** (vs pure-FP4 `0.997273`) |
-| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`, `45r`/`1280B smem`) | **`0.460 ms`** · **`301.0 eff-GB/s`** (**`1.15×`** BF16) · **`cos=0.999992`** *(peak prior run: `0.189 ms` / `732.7 eff-GB/s` / `2.79×`)* |
-| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | `XENO-FP4X` / `XENO-B243-DP4A` vs `BF16` (`0.160 ms`) | **`0.150 ms` (`1.06×`, `267.3 eff-GB/s`, `cos=0.999707`)** / **`0.156 ms` (`1.02×`, `256.7 eff-GB/s`, `cos=0.999992`)** |
+| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-FP4X`** (`4.64 bpp`, pure-reg `58r`/`0B smem`) | **`0.352 ms`** · **`392.9 eff-GB/s`** (**`1.49×`** BF16 `0.527 ms` / `262.9 GB/s`) · **`cos=0.999699`** (vs pure-FP4 `0.997273`) |
+| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`, `45r`/`1280B smem`) | **`0.333 ms`** · **`415.5 eff-GB/s`** (**`1.58×`** BF16) · **`cos=0.999992`** *(peak prior run: `0.189 ms` / `732.7 eff-GB/s` / `2.79×`)* |
+| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | `XENO-FP4X` / `XENO-B243-DP4A` vs `BF16` (`0.160 ms`) | **`0.150 ms` (`1.06×`, `267.2 eff-GB/s`, `cos=0.999707`)** / **`0.156 ms` (`1.02×`, `256.9 eff-GB/s`, `cos=0.999992`)** |
 | **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok, `builtin_fallback`) | **`XBT1` lossless** + **`B6` Freivalds61** | **`ratio=0.7506` (`12.01 bpp`)**, **`0.025%` exceptions**, `dPPL=0.000` · **`B6 tag=1c3cdb5a31b07440` (`tamper_rejected=true`)** |
-| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.2897` (`25.07 tok/s`) / `3.4505` (`4.50 bpp`) / **`3.4227`** (`4.642 bpp`, coherent generation) |
+| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.2897` (`10.37 tok/s`) / `3.4505` (`4.50 bpp`) / **`3.4227`** (`4.642 bpp`, coherent generation) |
 | **Track 1** `S3 OMEGA-LMHEAD` (`151936×1536`, `16/16` exact) | `raw` / `norm-sorted` / `angular-K512` | `0.17%` / **`1.45%`** / `0.34%` pruned (`4,748` pages of `32`) |
-| **Track 2** `XENO-Mini 45M` (`13.1M` B243, `TinyStories 6000`, `800` steps = `3.28M` tok) | Baseline (`FP16+GELU`) vs **`XENO-Native` (`B243` STE + `B9` Lean4)** | **`XENO-Native` `val_loss=2.7845` (`PPL=16.19`) beats `FP16` `2.8464` (`PPL=17.23`) by `-1.04 PPL` (`-6.0%`)** (`23,422` vs `25,438 tok/s`, `3603` vs `3316 MB`) |
+| **Track 2** `XENO-Mini 45M` (`13.1M` B243, `TinyStories 6000`, `800` steps, `0` HF warn) | Baseline (`FP16+GELU`) vs **`XENO-Native` (`B243` STE + `B9` Lean4)** | **`XENO-Native` `val_loss=2.8603` (`PPL=17.47`) beats `FP16` `3.0556` (`PPL=21.23`) by `-3.76 PPL` (`-17.7%`)** (`25,543` vs `28,380 tok/s`, `3603` vs `3316 MB`) |
 | **Track 2** Real `.b243` export (`1280×640`) | **`XENO-B243`** canonical v2 | `1,638,400 B` → **`163,840 B`** (**`10.0×`**, `1.60 bpp`, **`trit_mismatches=0`**) |
-| **Track 3** `.xeno` v1 export + **`xeno_infer_engine.cu` v1** (`d560065`) | Zero-PyTorch CUDA vs PyTorch eager (`40` tok) | **`764.69 tok/s` (`51.001 ms`) vs `142.71 tok/s` (`273.283 ms`) = `5.36×`** · **`40/40` (`100.0%`) exact token parity** · `backbone=2.62 MB` (**`10.0×`**) · `tamper_rejected=true` · `B6 tag=02b729f9ceb97cd3` |
+| **Track 3** **`xeno_infer_engine.cu` v2** (`resident`) | Device-local zero-sync vs PyTorch eager (`40` tok) | **`1,349.09 tok/s` (`28.908 ms`) vs `147.26 tok/s` (`264.839 ms`) = `9.16×`** · **`40/40` (`100.0%`)** · `tamper_rejected=true` · `B6=16b7dde7acd23f8b` |
+| **Track 3** **`xeno_infer_engine.cu` v2** (`xvm-ring`) | 2-slot async H2D/compute ring (`683,520 B/layer`) | **`1,374.05 tok/s` (`28.383 ms`, `9.33×` vs PyTorch)** · **`50.0%` layer VRAM saved** · **`40/40` (`100.0%`)** · bit-exact `B6=16b7dde7acd23f8b` |
+| **Track 3** **`xeno_infer_engine.cu` v2** (`xvm-rr 8`) | 8 concurrent round-robin workers (1 read-only bank) | **`2,458.48 agg tok/s`** (`307.31/worker`, `312` tok in `126.908 ms`) · **`40/40` (`100.0%`)** · **`all_b6_match=1`** |
 
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 
