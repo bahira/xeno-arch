@@ -124,7 +124,7 @@ Total runtime: **`7.613 s`** (`33/33` `pytest` PASS in `xeno-arch`, `157/157` in
 | **`LeJEPA` + JSD** | Single-enc `SIGReg` (clean-room) + `Logit-Lens` JSD | **`-50%` params**, **`133.5×`** collapse prevented, probe `R²=0.9748`; JSD **`-66.3%` compute** (`92.3%` vs `93.1%` BoN) | Control `R²=0.5951`, variance `0.0068` |
 | **`HRR` 16 KB + `Lazarus`** | `1,000` triples + `200×3-hop` in `16,384 B` + GF(2) | **`80.3%`** (`143.5k q/s`), 3-hop **`85.0%` (`48.4k hops/s`)**, **`16/16` bursts healed (`memcmp==0`)** | One-shot Hebbian `39.2%` |
 | **`HandbookFsm` + Loop** | $E=\infty$ masking (`+50.0` bias) + 3-tier breaker | **`0.0`** disallowed prob, **`100%`** compliance, **`100%`** loops broken, **`0%`** FP, **`-85.5%`** tokens | Unmasked compliance `0.0%` |
-| **Lean 4 Bernstein** | `kernel-forge` (`feat/lean4-bernstein-export` @ `5b2c912`) | `exp_series` + cubic KAN exported (no `sorry`/`axiom`), SHA-256 tamper rejected | `lean`/`lake` not installed locally (structural check) |
+| **Lean 4 Bernstein** | `kernel-forge` (`feat/lean4-bernstein-export` @ `5b2c912`) | `exp_series` + cubic KAN + `xib4_gelu_hull` exported (no `sorry`/`axiom`), SHA-256 tamper rejected | **Verified by Lean 4 `v4.16.0` kernel in CI** ([run `51476383059`](https://github.com/bahira/xeno-arch/actions/runs/51476383059), 3/3 `LEAN4 KERNEL PASS`) |
 
 ## XIB-v4: Top 10 Empirically Validated Breakthroughs (`B1–B10`)
 
