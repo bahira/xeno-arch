@@ -68,14 +68,14 @@
   <line x1="758" y1="162" x2="790" y2="162" stroke="#22d3ee" stroke-width="2.5" class="flow-cyan"/>
   <polygon points="790,156 802,162 790,168" fill="#22d3ee"/>
 
-  <!-- Right: XVM Engine v2 -->
+  <!-- Right: XVM Engine v2.1 -->
   <rect x="806" y="88" width="122" height="148" rx="10" fill="#161b22" stroke="#22d3ee" stroke-width="1.5"/>
-  <text x="818" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#22d3ee">Engine v2</text>
+  <text x="818" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#22d3ee">Engine v2.1</text>
   <text x="818" y="138" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">resident</text>
   <text x="818" y="156" font-family="Consolas, monospace" font-size="10.5" fill="#3fb950">xvm-ring (2x)</text>
   <text x="818" y="174" font-family="Consolas, monospace" font-size="10.5" fill="#d2a8ff">xvm-rr 8</text>
   <text x="818" y="192" font-family="Consolas, monospace" font-size="10.5" fill="#58a6ff">exact-bucket</text>
-  <text x="818" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">0 PyTorch &#183; sm_75+</text>
+  <text x="818" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">CUDA Graphs &#183; sm_75+</text>
 
   <!-- Bottom 4 KPI cards -->
   <rect x="32" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
@@ -85,20 +85,20 @@
   <text x="48" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">orth_err=1.158e-13 &#183; 0 rebuild</text>
 
   <rect x="260" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
-  <text x="276" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#3fb950">1,657 tok/s</text>
+  <text x="276" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#3fb950">1,720 tok/s</text>
   <text x="276" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XENO-Coder-Mini CUDA</text>
-  <text x="276" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">12.94x vs PyTorch (128.0 tok/s)</text>
-  <text x="276" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">40/40 (100%) exact token parity</text>
+  <text x="276" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">11.30x vs PyTorch (152.1 tok/s)</text>
+  <text x="276" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">40/40 (100%) &#183; val_ppl=1.14</text>
 
   <rect x="488" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
-  <text x="504" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#d2a8ff">2,520 tok/s</text>
+  <text x="504" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#d2a8ff">2,586 tok/s</text>
   <text x="504" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XVM-RR 8 Aggregate</text>
   <text x="504" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">1 read-only .xeno bank, 8 streams</text>
-  <text x="504" y="350" font-family="Consolas, monospace" font-size="10" fill="#22d3ee">xvm-ring: 50% layer VRAM saved</text>
+  <text x="504" y="350" font-family="Consolas, monospace" font-size="10" fill="#22d3ee">20.79x vs PyTorch &#183; all_b6_match=1</text>
 
   <rect x="716" y="260" width="212" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
-  <text x="732" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#58a6ff">7/7 (100%)</text>
-  <text x="732" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">Valid JSON Tool Calls</text>
-  <text x="732" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">4,000 Code+Agentic docs, 800 st.</text>
-  <text x="732" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">val_ppl=1.16 &#183; tamper_rej=True</text>
+  <text x="732" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#58a6ff">619.4 tok/s</text>
+  <text x="732" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XENO-BUCKET-IEEE v2.1</text>
+  <text x="732" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">4.47x vs v2 &#183; 4.98x vs PyTorch</text>
+  <text x="732" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">det=0 &#183; kulisch=0.0 &#183; F61=1/1</text>
 </svg>

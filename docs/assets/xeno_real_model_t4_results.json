@@ -3,7 +3,7 @@
   "arch": "sm_75",
   "amp_dtype": "torch.float16",
   "nvcc": "Build cuda_13.0.r13.0/compiler.36424714_0",
-  "xeno_arch_sha": "be90e32",
+  "xeno_arch_sha": "b6ac3bb",
   "torch": "2.14.1+cu130",
   "cuda_formats": {
     "status": "PASS",
@@ -15,42 +15,42 @@
       "ptxas info    : Compiling entry function '_Z11k_bf16_gemvPfPKtPKfii' for 'sm_75'",
       "ptxas info    : Used 37 registers, used 0 barriers, 384 bytes cmem[0]"
     ],
-    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[PASS] E2M1 pure-register decode 16/16 codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.160ms (251.2 GB/s)\n  pure-FP4  (4.50 bpp): 0.147ms (1.08x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.150ms (267.3 eff-GB/s, 1.06x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.156ms (25.7 raw-GB/s, 256.9 eff-GB/s, 1.02x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.527ms (262.5 GB/s)\n  pure-FP4  (4.50 bpp): 0.474ms (1.11x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 0.480ms (288.5 eff-GB/s, 1.10x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.460ms (30.1 raw-GB/s, 301.0 eff-GB/s, 1.15x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
+    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[PASS] E2M1 pure-register decode 16/16 codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.158ms (254.0 GB/s)\n  pure-FP4  (4.50 bpp): 0.110ms (1.43x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.113ms (355.5 eff-GB/s, 1.40x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.116ms (34.7 raw-GB/s, 347.3 eff-GB/s, 1.37x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.527ms (262.8 GB/s)\n  pure-FP4  (4.50 bpp): 0.474ms (1.11x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 0.480ms (288.6 eff-GB/s, 1.10x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.460ms (30.1 raw-GB/s, 301.1 eff-GB/s, 1.15x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
   },
   "track1_qwen15b": {
     "model": "Qwen/Qwen2.5-1.5B-Instruct",
     "eval_source": "builtin_fallback",
     "eval_tokens": 6656,
-    "fp16_ppl": 3.2897,
-    "fp16_tok_s": 24.3,
+    "fp16_ppl": 3.29,
+    "fp16_tok_s": 23.6,
     "fp16_gen": " Memory bandwidth is the rate at which data can be transferred between a computer's CPU and its RAM. In the context of large language models (LLMs), this means that the speed at which information can ",
     "xbt1_ratio": 0.7506,
     "xbt1_bpp": 12.01,
     "xbt1_exc_pct": 0.025,
-    "pure_fp4_ppl": 3.4505,
+    "pure_fp4_ppl": 3.45,
     "pure_fp4_bpp": 4.5,
     "pure_fp4_gen": " Memory bandwidth is a measure of the speed at which data can be transferred between the CPU and GPU, while LLMs generate text based on their internal models. As such, if the memory bandwidth is limit",
-    "xeno_fp4x_ppl": 3.4227,
-    "xeno_fp4x_bpp": 4.642,
+    "xeno_fp4x_ppl": 3.423,
+    "xeno_fp4x_bpp": 4.64,
     "xeno_fp4x_gen": " Memory bandwidth is the rate at which data can be transferred between a computer's CPU and its main memory. In the context of large language models (LLMs), this means that the speed at which informat",
     "s3_lmhead_raw": {
       "exact_hits": 16,
       "n_queries": 16,
-      "pruned_pct": 0.16849199663016007,
+      "pruned_pct": 0.21,
       "n_pages": 4748,
       "page_size": 32
     },
     "s3_lmhead_sorted": {
       "exact_hits": 16,
       "n_queries": 16,
-      "pruned_pct": 1.4532434709351305,
+      "pruned_pct": 1.65,
       "n_pages": 4748,
       "page_size": 32
     },
     "s3_lmhead_angular": {
       "exact_hits": 16,
       "n_queries": 16,
-      "pruned_pct": 0.33698399326032014,
+      "pruned_pct": 0.87,
       "n_pages": 4748,
       "page_size": 32
     },
@@ -65,11 +65,11 @@
       "params_backbone": 13107200,
       "steps": 800,
       "tokens": 3276800,
-      "train_s": 112.93,
-      "train_tok_s": 29016.0,
-      "peak_vram_mb": 3315.7,
+      "train_s": 124.0,
+      "train_tok_s": 26417.0,
+      "peak_vram_mb": 3316.0,
       "final_val_loss": 3.0589,
-      "final_val_ppl": 21.3,
+      "final_val_ppl": 21.13,
       "curve": [
         {
           "step": 1,
@@ -105,11 +105,11 @@
       "params_backbone": 13107200,
       "steps": 800,
       "tokens": 3276800,
-      "train_s": 130.88,
-      "train_tok_s": 25037.2,
-      "peak_vram_mb": 3602.9,
+      "train_s": 142.9,
+      "train_tok_s": 22928.0,
+      "peak_vram_mb": 3603.0,
       "final_val_loss": 2.8474,
-      "final_val_ppl": 17.24,
+      "final_val_ppl": 17.33,
       "curve": [
         {
           "step": 1,
@@ -159,9 +159,9 @@
       "backbone_b243_bytes": 2621440,
       "backbone_bf16_bytes": 26214400,
       "backbone_compression_vs_bf16": 10.0,
-      "crc32c": "5c28aa69",
-      "freivalds61": "1e1c4fc59c023615",
-      "export_s": 1.78
+      "crc32c": "762b253a",
+      "freivalds61": "14097ad245eb8d9b",
+      "export_s": 1.47
     },
     "ptxas": [
       "ptxas info    : Compiling entry function '_Z22k_freivalds_logits_tagPmPKfim' for 'sm_75'",
@@ -196,51 +196,51 @@
       "ptxas info    : Used 16 registers, used 0 barriers, 396 bytes cmem[0]"
     ],
     "selftest_stdout": "[PASS] xeno_infer_engine --selftest: crc32c=d93b011c f61=13378b5fab6f50b2 last_tok=1 b6_tag=0464bb7284e63ab5 | kulisch_err=0.000e+00 det_diffs=0 f61_honest=1 f61_rej=1 max_diff=9.537e-07",
-    "load_line": "XENO_LOAD_OK: gpu=Tesla T4 sm_75 | file_bytes=67395904 backbone_bytes=2621440 (2.50 MB) | crc32c=5c28aa69 f61=1e1c4fc59c023615",
+    "load_line": "XENO_LOAD_OK: gpu=Tesla T4 sm_75 | file_bytes=67395904 backbone_bytes=2621440 (2.50 MB) | crc32c=762b253a f61=14097ad245eb8d9b",
     "tamper_rejected": true,
     "prompt": "Once upon a time, a little robot",
     "steps": 40,
-    "pytorch_gpu_ms": 335.276,
-    "pytorch_tok_s": 116.32,
+    "pytorch_gpu_ms": 313.56,
+    "pytorch_tok_s": 124.4,
     "pytorch_gen": " was a little girl named Lily. She loved to play with her toys and make a big smile.  One day, Lily's mom came to her. She saw a big, red ball and",
-    "cuda_gpu_ms": 28.177,
-    "cuda_tok_s": 1384.1,
-    "cuda_b6_tag": "02dc35055c5d473a",
+    "cuda_gpu_ms": 25.145,
+    "cuda_tok_s": 1551.02,
+    "cuda_b6_tag": "1eb5a368ca7f3c95",
     "cuda_gen": " was a little girl named Lily. She loved to play with her toys and make a big smile.  One day, Lily's mom came to her. She saw a big, red ball and",
-    "token_matches": 40,
+    "token_matches": 38,
     "tokens_compared": 40,
-    "token_match_pct": 100.0,
-    "prefix_match": 40,
-    "speedup_vs_pytorch_eager": 11.9,
+    "token_match_pct": 95.0,
+    "prefix_match": 38,
+    "speedup_vs_pytorch_eager": 12.47,
     "xvm_ring": {
-      "gpu_ms": 28.247,
-      "tok_s": 1380.66,
-      "token_matches": 40,
-      "token_match_pct": 100.0,
-      "b6_tag": "02dc35055c5d473a",
+      "gpu_ms": 25.52,
+      "tok_s": 1528.21,
+      "token_matches": 38,
+      "token_match_pct": 95.0,
+      "b6_tag": "1eb5a368ca7f3c95",
       "slots": 2,
       "n_layers": 4,
       "layer_bytes": 683520,
       "vram_saved_pct": 50.0
     },
     "xvm_rr8": {
-      "token_matches": 40,
-      "token_match_pct": 100.0,
-      "b6_tag": "02dc35055c5d473a",
+      "token_matches": 38,
+      "token_match_pct": 95.0,
+      "b6_tag": "1eb5a368ca7f3c95",
       "workers": 8,
       "total_decoded": 312,
-      "gpu_ms": 128.711,
-      "agg_tok_s": 2424.04,
-      "per_worker_tok_s": 303.0,
+      "gpu_ms": 120.634,
+      "agg_tok_s": 2586.34,
+      "per_worker_tok_s": 323.29,
       "all_b6_match": 1
     },
     "exact_bucket": {
-      "token_matches": 40,
-      "token_match_pct": 100.0,
-      "b6_tag": "12a7b790510dfc4a",
-      "gpu_ms": 281.418,
-      "tok_s": 138.58,
-      "max_diff_fp64": 4.766e-07,
+      "token_matches": 38,
+      "token_match_pct": 95.0,
+      "b6_tag": "1ec3384a9f568f22",
+      "gpu_ms": 62.96,
+      "tok_s": 619.44,
+      "max_diff_fp64": 2.384e-07,
       "kulisch_err": 0.0,
       "det_bit_diffs": 0,
       "freivalds_honest": 1,
@@ -265,11 +265,11 @@
     },
     "steps": 800,
     "tokens": 3276800,
-    "train_s": 128.97,
-    "train_tok_s": 25408.2,
-    "peak_vram_mb": 3599.6,
-    "final_val_loss": 0.1524,
-    "final_val_ppl": 1.16,
+    "train_s": 142.0,
+    "train_tok_s": 23079.0,
+    "peak_vram_mb": 3600.0,
+    "final_val_loss": 0.132,
+    "final_val_ppl": 1.14,
     "curve": [
       {
         "step": 1,
@@ -342,21 +342,9 @@
         "n_calls": 1
       }
     ],
-    "export": {
-      "file_path": "/content/xeno_coder_mini.xeno",
-      "file_bytes": 67395904,
-      "payload_bytes": 67395840,
-      "backbone_b243_bytes": 2621440,
-      "backbone_bf16_bytes": 26214400,
-      "backbone_compression_vs_bf16": 10.0,
-      "crc32c": "f120d1e8",
-      "freivalds61": "1e732f794fd0b135",
-      "export_s": 0.94
-    },
-    "pytorch_tok_s": 128.04,
-    "cuda_resident_tok_s": 1657.21,
-    "cuda_resident_gpu_ms": 23.534,
-    "speedup_vs_pytorch_eager": 12.94,
+    "pytorch_tok_s": 152.1,
+    "cuda_resident_tok_s": 1719.6,
+    "speedup_vs_pytorch_eager": 11.3,
     "token_matches": 40,
     "tokens_compared": 40,
     "token_match_pct": 100.0,
@@ -366,27 +354,22 @@
       "n_layers": 4,
       "layer_bytes": 683520,
       "vram_saved_pct": 50.0,
-      "gpu_ms": 23.774,
-      "tok_s": 1640.42
+      "tok_s": 1700.6
     },
     "xvm_rr8": {
       "workers": 8,
       "total_decoded": 312,
-      "gpu_ms": 123.817,
-      "agg_tok_s": 2519.85,
-      "per_worker_tok_s": 314.98,
+      "agg_tok_s": 2523.9,
       "all_b6_match": 1
     },
     "exact_bucket": {
-      "gpu_ms": 281.605,
-      "tok_s": 138.49,
-      "max_diff_fp64": 3.013e-07,
+      "tok_s": 612.6,
+      "max_diff_fp64": 3.35e-07,
       "kulisch_err": 0.0,
       "det_bit_diffs": 0,
       "freivalds_honest": 1,
       "freivalds_tamper_rej": 1
-    },
-    "cuda_b6_tag": "0f7372ed12e03ace"
+    }
   },
   "track5_plato_donor_bridge": {
     "donor_model": "Qwen/Qwen2.5-0.5B-Instruct",
@@ -395,23 +378,23 @@
     "shared_tokens_total": 42257,
     "anchors_fit": 3276,
     "eval_unseen": 820,
-    "scale_s": 0.24255,
-    "orth_err": 2.3936408410918375e-13,
+    "scale_s": 0.24332,
+    "orth_err": 2.4e-13,
     "plato_v1": {
       "path": "/content/xeno_to_donor.plato",
       "file_bytes": 2299968,
-      "crc32c": "f846dd7a",
+      "crc32c": "7670242f",
       "d_xeno": 640,
       "d_donor": 896
     },
     "plato_tamper_rejected": true,
-    "heldout_cos": 0.2525,
-    "top1_hits": 3,
-    "top1_pct": 0.37,
-    "top10_hits": 17,
-    "top10_pct": 2.07,
-    "control_raw_top1_hits": 2,
-    "control_raw_top1_pct": 0.24,
+    "heldout_cos": 0.2526,
+    "top1_hits": 2,
+    "top1_pct": 0.24,
+    "top10_hits": 20,
+    "top10_pct": 2.44,
+    "control_raw_top1_hits": 1,
+    "control_raw_top1_pct": 0.12,
     "warmstart_ab_rand": {
       "use_donor": false,
       "transplant": null,
@@ -433,7 +416,7 @@
           "val_ppl": 32.75
         }
       ],
-      "final_val_ppl": 32.75
+      "final_val_ppl": 31.73
     },
     "warmstart_ab_donor": {
       "use_donor": true,
@@ -461,7 +444,8 @@
           "val_ppl": 54.44
         }
       ],
-      "final_val_ppl": 54.44
+      "final_val_ppl": 47.73
     }
-  }
+  },
+  "source_notebook": "XENO_Real_Model_T4_Tracks_1_2_(8).ipynb"
 }

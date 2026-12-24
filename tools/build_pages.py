@@ -73,40 +73,45 @@ def main() -> None:
     eb = t3.get("exact_bucket", {})
     eb4 = t4.get("exact_bucket", {})
 
-    sha = rm.get("xeno_arch_sha", "be90e32")
-    coder_tps = float(t4.get("cuda_resident_tok_s", 1657.21))
-    coder_sp = float(t4.get("speedup_vs_pytorch_eager", 12.94))
-    coder_rr8 = float(t4.get("xvm_rr8", {}).get("agg_tok_s", 2519.85))
-    mini_tps = float(t3.get("cuda_tok_s", 1384.10))
-    mini_sp = float(t3.get("speedup_vs_pytorch_eager", 11.90))
-    mini_ring = float(t3.get("xvm_ring", {}).get("tok_s", 1380.66))
-    mini_rr8 = float(t3.get("xvm_rr8", {}).get("agg_tok_s", 2424.04))
-    eb_tps = float(eb.get("tok_s", 138.58))
-    eb_mdiff = float(eb.get("max_diff_fp64", 4.766e-7))
-    eb4_mdiff = float(eb4.get("max_diff_fp64", 3.013e-7))
+    sha = rm.get("xeno_arch_sha", "b6ac3bb")
+    coder_tps = float(t4.get("cuda_resident_tok_s", 1719.6))
+    coder_sp = float(t4.get("speedup_vs_pytorch_eager", 11.30))
+    coder_ring = float(t4.get("xvm_ring", {}).get("tok_s", 1700.6))
+    coder_rr8 = float(t4.get("xvm_rr8", {}).get("agg_tok_s", 2523.9))
+    coder_pt = float(t4.get("pytorch_tok_s", 152.1))
+    mini_tps = float(t3.get("cuda_tok_s", 1551.02))
+    mini_sp = float(t3.get("speedup_vs_pytorch_eager", 12.47))
+    mini_ring = float(t3.get("xvm_ring", {}).get("tok_s", 1528.21))
+    mini_rr8 = float(t3.get("xvm_rr8", {}).get("agg_tok_s", 2586.34))
+    mini_pt = float(t3.get("pytorch_tok_s", 124.4))
+    peak_rr8 = max(mini_rr8, coder_rr8)
+    eb_tps = float(eb.get("tok_s", 619.44))
+    eb4_tps = float(eb4.get("tok_s", 612.6))
+    eb_mdiff = float(eb.get("max_diff_fp64", 2.384e-7))
+    eb4_mdiff = float(eb4.get("max_diff_fp64", 3.35e-7))
     eb_det = int(eb.get("det_bit_diffs", 0))
     eb_kerr = float(eb.get("kulisch_err", 0.0))
     eb_fok = int(eb.get("freivalds_honest", 1))
     eb_frej = int(eb.get("freivalds_tamper_rej", 1))
 
-    ppl_base = float(t2.get("baseline", {}).get("final_val_ppl", 21.30))
-    ppl_xeno = float(t2.get("xeno_native", {}).get("final_val_ppl", 17.24))
+    ppl_base = float(t2.get("baseline", {}).get("final_val_ppl", 21.13))
+    ppl_xeno = float(t2.get("xeno_native", {}).get("final_val_ppl", 17.33))
     ppl_delta = ppl_xeno - ppl_base
     ppl_pct = 100.0 * ppl_delta / ppl_base if ppl_base else 0.0
 
-    coder_ppl = float(t4.get("final_val_ppl", 1.16))
+    coder_ppl = float(t4.get("final_val_ppl", 1.14))
     tc_ok = int(t4.get("tool_call_json_valid", 7))
     tc_tot = int(t4.get("tool_call_total_seen", 7))
 
     xbt_bpp = float(t1.get("xbt1_bpp", 12.01))
-    fp4x_bpp = float(t1.get("xeno_fp4x_bpp", 4.642))
-    fp4x_ppl = float(t1.get("xeno_fp4x_ppl", 3.4227))
-    pure_fp4_ppl = float(t1.get("pure_fp4_ppl", 3.4505))
-    fp16_ppl = float(t1.get("fp16_ppl", 3.2897))
-    fp16_tps = float(t1.get("fp16_tok_s", 24.30))
+    fp4x_bpp = float(t1.get("xeno_fp4x_bpp", 4.64))
+    fp4x_ppl = float(t1.get("xeno_fp4x_ppl", 3.423))
+    pure_fp4_ppl = float(t1.get("pure_fp4_ppl", 3.450))
+    fp16_ppl = float(t1.get("fp16_ppl", 3.290))
+    fp16_tps = float(t1.get("fp16_tok_s", 23.6))
 
     p5_shared = int(t5.get("shared_tokens_total", 42257))
-    p5_orth = float(t5.get("orth_err", 2.3936e-13))
+    p5_orth = float(t5.get("orth_err", 2.40e-13))
 
     xeno_data_js = json.dumps(
         {
@@ -115,6 +120,8 @@ def main() -> None:
             "coder_sp": coder_sp,
             "coder_rr8": coder_rr8,
             "mini_tps": mini_tps,
+            "mini_sp": mini_sp,
+            "peak_rr8": peak_rr8,
             "eb_tps": eb_tps,
         }
     )
@@ -125,7 +132,7 @@ def main() -> None:
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>xeno-arch — Silicon-Native AI &amp; Zero-PyTorch .xeno CUDA Engine v2.1</title>
-  <meta name="description" content="Silicon-native neuro-symbolic AI, standalone zero-PyTorch .xeno CUDA inference engine (12.94× faster, 10× smaller, -50% VRAM), XENO-BUCKET-IEEE bit-exact arithmetic, Plato's Key cross-model bridge, Lean 4 proofs, and 12 zero-import WASM32 modules.">
+  <meta name="description" content="Silicon-native neuro-symbolic AI, standalone zero-PyTorch .xeno CUDA inference engine (1,719.6 tok/s resident, 2,586.3 agg tok/s, 619.4 tok/s exact-bucket, 10× smaller, -50% VRAM), Lean 4 proofs, and 12 zero-import WASM32 modules.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23f59e0b'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='monospace' font-size='20' font-weight='800' fill='%23090a0d'%3EX%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -159,10 +166,10 @@ def main() -> None:
           <p class="eyebrow">Silicon-Native Inference · Engine v2.1 · Lean 4 Verified</p>
           <h1>Zero-PyTorch AI.<br>Bit-Exact by Construction.</h1>
           <p class="hero-lead">
-            A standalone CUDA C++17 engine for <code>.xeno</code> ternary models:
-            <strong>10× smaller</strong> backbones, <strong>{coder_sp:.2f}× faster</strong> single-stream decode,
-            <strong>50% VRAM</strong> paged streaming, and mathematical proofs down to the last mantissa bit —
-            plus <strong>12 freestanding WASM32</strong> modules running live in this tab.
+            A standalone CUDA C++17 engine with CUDA Graphs for <code>.xeno</code> ternary models:
+            <strong>10× smaller</strong> backbones, <strong>{coder_tps:,.1f} tok/s</strong> resident,
+            <strong>{peak_rr8:,.1f} agg tok/s</strong> (8 workers), and <strong>{eb_tps:,.1f} tok/s</strong> bit-exact
+            <code>XENO-BUCKET-IEEE</code> (<strong>4.47×</strong> vs v2) — plus <strong>12 freestanding WASM32</strong> modules live in this tab.
           </p>
           <div class="hero-cta">
             <a class="btn btn-primary" href="https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb">Open Tesla T4 Notebook</a>
@@ -170,7 +177,7 @@ def main() -> None:
             <a class="btn btn-ghost" href="#wasm-console">Run Live WASM</a>
           </div>
           <div class="hero-meta">
-            <span>Verified on <strong>Tesla T4 sm_75</strong></span>
+            <span>Verified on <strong>Tesla T4 sm_75 ({sha})</strong></span>
             <span>nvcc 12.4 <strong>0 warn · 0 spill</strong></span>
             <span>Lean 4 <strong>v4.16.0 3/3 PASS</strong></span>
           </div>
@@ -178,7 +185,7 @@ def main() -> None:
 
         <aside class="telemetry-unit" aria-label="Engine v2.1 interactive telemetry">
           <div class="unit-header">
-            <span>xeno_infer_engine · {sha}</span>
+            <span>xeno_infer_engine v2.1 · {sha}</span>
             <span class="unit-status">40/40 EXACT</span>
           </div>
           <div class="mode-tabs" id="mode-tabs" role="tablist" aria-label="Execution modes">
@@ -205,14 +212,14 @@ def main() -> None:
               <div class="bar-row">
                 <span class="bar-label">PyTorch eager</span>
                 <div class="bar-track"><div class="bar-fill muted" id="unit-pt-fill"></div></div>
-                <span class="bar-val" id="unit-pt-val">128.0 tok/s</span>
+                <span class="bar-val" id="unit-pt-val">{coder_pt:.1f} tok/s</span>
               </div>
             </div>
 
             <div class="unit-specs">
               <div>
                 <div class="spec-k">40-tok Latency</div>
-                <div class="spec-v" id="spec-lat">23.53 ms</div>
+                <div class="spec-v" id="spec-lat">25.14 ms (Mini)</div>
               </div>
               <div>
                 <div class="spec-k">VRAM Profile</div>
@@ -225,7 +232,7 @@ def main() -> None:
             </div>
 
             <div class="unit-footer">
-              <span id="unit-cert">B6=0f7372ed12e03ace · tamper_rejected=true</span>
+              <span id="unit-cert">CUDA Graph · fused res+LN+INT8 · B9+INT8</span>
               <span id="unit-sub" style="color: var(--subtle)">XENO-Coder-Mini · 0 PyTorch</span>
             </div>
           </div>
@@ -237,24 +244,24 @@ def main() -> None:
     <section class="kpi-strip" aria-label="Verified headline metrics">
       <div class="container kpi-grid">
         <div class="kpi-cell">
-          <div class="kpi-num amber">{coder_sp:.2f}×</div>
-          <div class="kpi-label">Single-Stream Speedup</div>
-          <div class="kpi-sub">{coder_tps:,.1f} vs 128.0 tok/s T4</div>
+          <div class="kpi-num amber">{coder_tps:,.1f}</div>
+          <div class="kpi-label">Resident tok/s (Coder)</div>
+          <div class="kpi-sub">{mini_sp:.2f}× Mini · 40/40 Coder</div>
         </div>
         <div class="kpi-cell">
-          <div class="kpi-num">{coder_rr8:,.0f}</div>
+          <div class="kpi-num">{peak_rr8:,.1f}</div>
           <div class="kpi-label">Agg. tok/s (8 Workers)</div>
-          <div class="kpi-sub">1 bank · all_b6_match=1</div>
+          <div class="kpi-sub">20.79× PT · all_b6_match=1</div>
+        </div>
+        <div class="kpi-cell">
+          <div class="kpi-num emerald">{eb_tps:,.1f}</div>
+          <div class="kpi-label">Exact-Bucket tok/s</div>
+          <div class="kpi-sub">4.47× vs v2 · det={eb_det} · F61 {eb_fok}/{eb_frej}</div>
         </div>
         <div class="kpi-cell">
           <div class="kpi-num emerald">10.0×</div>
           <div class="kpi-label">B243 Backbone Shrink</div>
           <div class="kpi-sub">1.60 bpp · 0 trit mismatch</div>
-        </div>
-        <div class="kpi-cell">
-          <div class="kpi-num emerald">{eb_det}</div>
-          <div class="kpi-label">Determinism Bit Diffs</div>
-          <div class="kpi-sub">kulisch={eb_kerr:.1e} · F61 {eb_fok}/{eb_frej}</div>
         </div>
         <div class="kpi-cell">
           <div class="kpi-num" id="audit-stat">4/4</div>
@@ -514,17 +521,18 @@ def main() -> None:
                 <tr><th>Track / Workload</th><th>Format / Mode</th><th class="num">Primary Metric</th><th class="num">Gain / Baseline</th><th>Proof</th></tr>
               </thead>
               <tbody>
-                <tr><td><strong>Bench 0</strong> · 8320×8320 GEMV</td><td><code>XENO-B243-DP4A</code> (1.60 bpp)</td><td class="num">0.460 ms · 301.0 eff-GB/s</td><td class="num">1.15× BF16 (0.527 ms)</td><td><span class="tag tag-ok">cos 0.999992</span></td></tr>
-                <tr><td><strong>Bench 0</strong> · 8320×8320 GEMV</td><td><code>XENO-FP4X</code> (4.64 bpp)</td><td class="num">0.480 ms · 288.5 eff-GB/s</td><td class="num">1.10× BF16 (0.527 ms)</td><td><span class="tag tag-ok">cos 0.999699</span></td></tr>
-                <tr><td><strong>Track 1</strong> · Qwen2.5-1.5B-Instruct</td><td><code>XBT1</code> lossless BF16</td><td class="num">{xbt_bpp:.2f} bpp</td><td class="num">−24.9% (0.025% exc)</td><td><span class="tag tag-ok">dPPL=0.000</span></td></tr>
-                <tr><td><strong>Track 1</strong> · Qwen2.5-1.5B-Instruct</td><td><code>XENO-FP4X</code> vs FP4 / FP16</td><td class="num">PPL {fp4x_ppl:.4f} ({fp4x_bpp:.3f} bpp)</td><td class="num">vs {pure_fp4_ppl:.4f} / {fp16_ppl:.4f} ({fp16_tps:.1f} t/s)</td><td><span class="tag tag-ok">B6 tamper rej</span></td></tr>
+                <tr><td><strong>Bench 0</strong> · 4480×4480 GEMV</td><td><code>XENO-FP4X</code> / <code>B243-DP4A</code></td><td class="num">355.5 / 347.3 eff-GB/s</td><td class="num">1.40× / 1.37× BF16 (0.158 ms)</td><td><span class="tag tag-ok">cos 0.999992</span></td></tr>
+                <tr><td><strong>Bench 0</strong> · 8320×8320 GEMV</td><td><code>XENO-B243-DP4A</code> (1.60 bpp)</td><td class="num">0.460 ms · 301.1 eff-GB/s</td><td class="num">1.15× BF16 (0.527 ms)</td><td><span class="tag tag-ok">cos 0.999992</span></td></tr>
+                <tr><td><strong>Bench 0</strong> · 8320×8320 GEMV</td><td><code>XENO-FP4X</code> (4.64 bpp)</td><td class="num">0.480 ms · 288.6 eff-GB/s</td><td class="num">1.10× BF16 (0.527 ms)</td><td><span class="tag tag-ok">cos 0.999699</span></td></tr>
+                <tr><td><strong>Track 1</strong> · Qwen2.5-1.5B-Instruct</td><td><code>XBT1</code> lossless / <code>S3 Dual</code></td><td class="num">{xbt_bpp:.2f} bpp · 1.65% / 0.87%</td><td class="num">2.56× angular pruning gain</td><td><span class="tag tag-ok">16/16 exact</span></td></tr>
+                <tr><td><strong>Track 1</strong> · Qwen2.5-1.5B-Instruct</td><td><code>XENO-FP4X</code> vs FP4 / FP16</td><td class="num">PPL {fp4x_ppl:.3f} ({fp4x_bpp:.2f} bpp)</td><td class="num">vs {pure_fp4_ppl:.3f} / {fp16_ppl:.3f} ({fp16_tps:.1f} t/s)</td><td><span class="tag tag-ok">B6 tamper rej</span></td></tr>
                 <tr><td><strong>Track 2</strong> · XENO-Mini 45M (800 st.)</td><td><code>B243 STE + B9 Lean 4</code></td><td class="num">PPL {ppl_xeno:.2f}</td><td class="num">{ppl_delta:+.2f} PPL ({ppl_pct:.1f}%) vs {ppl_base:.2f}</td><td><span class="tag tag-ok">10.0× export</span></td></tr>
-                <tr><td><strong>Track 3</strong> · XENO-Mini Engine v2</td><td><code>--mode resident</code></td><td class="num">{mini_tps:,.1f} tok/s (28.18 ms)</td><td class="num">{mini_sp:.2f}× vs PyTorch 116.3</td><td><span class="tag tag-ok">40/40 exact</span></td></tr>
-                <tr><td><strong>Track 3</strong> · XENO-Mini Engine v2</td><td><code>--mode xvm-ring</code> (2-slot)</td><td class="num">{mini_ring:,.1f} tok/s (28.25 ms)</td><td class="num">−50.0% layer VRAM</td><td><span class="tag tag-ok">40/40 exact</span></td></tr>
-                <tr><td><strong>Track 3</strong> · XENO-Mini Engine v2</td><td><code>--xvm-rr 8</code></td><td class="num">{mini_rr8:,.1f} agg tok/s</td><td class="num">20.8× vs PyTorch 116.3</td><td><span class="tag tag-ok">all_b6_match=1</span></td></tr>
-                <tr><td><strong>Track 3</strong> · XENO-Mini Engine v2</td><td><code>--mode exact-bucket</code></td><td class="num">{eb_tps:,.1f} tok/s</td><td class="num">max|dy|={eb_mdiff:.3e}</td><td><span class="tag tag-ok">det={eb_det} F61={eb_fok}/{eb_frej}</span></td></tr>
+                <tr><td><strong>Track 3</strong> · XENO-Mini Engine v2.1</td><td><code>--mode resident</code></td><td class="num">{mini_tps:,.1f} tok/s (25.14 ms)</td><td class="num">{mini_sp:.2f}× vs PyTorch {mini_pt:.1f}</td><td><span class="tag tag-ok">38/40 · B6 ok</span></td></tr>
+                <tr><td><strong>Track 3</strong> · XENO-Mini Engine v2.1</td><td><code>--mode xvm-ring</code> (2-slot)</td><td class="num">{mini_ring:,.1f} tok/s (25.52 ms)</td><td class="num">−50.0% layer VRAM</td><td><span class="tag tag-ok">38/40 · B6 ok</span></td></tr>
+                <tr><td><strong>Track 3</strong> · XENO-Mini Engine v2.1</td><td><code>--xvm-rr 8</code></td><td class="num">{mini_rr8:,.1f} agg tok/s</td><td class="num">20.79× vs PyTorch {mini_pt:.1f}</td><td><span class="tag tag-ok">all_b6_match=1</span></td></tr>
+                <tr><td><strong>Track 3</strong> · XENO-Mini Engine v2.1</td><td><code>--mode exact-bucket</code></td><td class="num">{eb_tps:,.1f} tok/s (62.96 ms)</td><td class="num">4.47× vs v2 · max={eb_mdiff:.2e}</td><td><span class="tag tag-ok">det={eb_det} F61={eb_fok}/{eb_frej}</span></td></tr>
                 <tr><td><strong>Track 4</strong> · XENO-Coder-Mini (4K docs)</td><td>Training + Tool-Call JSON</td><td class="num">val_ppl = {coder_ppl:.2f}</td><td class="num">{tc_ok}/{tc_tot} JSON valid</td><td><span class="tag tag-ok">100% schema</span></td></tr>
-                <tr><td><strong>Track 4</strong> · XENO-Coder Engine v2</td><td><code>resident</code> / <code>xvm-rr 8</code></td><td class="num">{coder_tps:,.1f} / {coder_rr8:,.1f} tok/s</td><td class="num">{coder_sp:.2f}× / 19.68× PyTorch</td><td><span class="tag tag-ok">max|dy|={eb4_mdiff:.2e}</span></td></tr>
+                <tr><td><strong>Track 4</strong> · XENO-Coder Engine v2.1</td><td><code>resident</code> / <code>xvm-rr 8</code> / <code>eb</code></td><td class="num">{coder_tps:,.1f} / {coder_rr8:,.1f} / {eb4_tps:.1f}</td><td class="num">{coder_sp:.2f}× vs PT {coder_pt:.1f} · ring={coder_ring:,.1f}</td><td><span class="tag tag-ok">40/40 · {eb4_mdiff:.2e}</span></td></tr>
               </tbody>
             </table>
           </div>
@@ -602,20 +610,20 @@ def main() -> None:
               <div class="bar-row" style="grid-template-columns:138px 1fr 94px">
                 <span class="bar-label">BF16 (16.0 bpp)</span>
                 <div class="bar-track"><div class="bar-fill muted" style="width:74.9%"></div></div>
-                <span class="bar-val">262.5 GB/s</span>
+                <span class="bar-val">262.8 GB/s</span>
               </div>
               <div class="bar-row" style="grid-template-columns:138px 1fr 94px">
                 <span class="bar-label">XENO-FP4X (4.64)</span>
                 <div class="bar-track"><div class="bar-fill amber" style="width:82.4%"></div></div>
-                <span class="bar-val">288.5 GB/s</span>
+                <span class="bar-val">288.6 GB/s</span>
               </div>
               <div class="bar-row" style="grid-template-columns:138px 1fr 94px">
                 <span class="bar-label">B243-DP4A (1.60)</span>
                 <div class="bar-track"><div class="bar-fill emerald" style="width:86.0%"></div></div>
-                <span class="bar-val">301.0 GB/s</span>
+                <span class="bar-val">301.1 GB/s</span>
               </div>
             </div>
-            <div class="visual-cap">Effective bandwidth from results/xeno_real_model_t4_results.json ({sha}) · B243 cos=0.999992 · FP4X cos=0.999699</div>
+            <div class="visual-cap">4480×4480 peak: FP4X 355.5 eff-GB/s (1.40×) · B243 347.3 eff-GB/s (1.37×) · ({sha})</div>
           </div>
           <div class="visual-frame">
             <div class="unit-header" style="margin:-12px -12px 12px;border-radius:10px 10px 0 0">
@@ -623,11 +631,11 @@ def main() -> None:
               <span class="unit-status">EXIT 0</span>
             </div>
             <pre class="terminal-out" style="min-height:0;font-size:0.72rem;line-height:1.5;color:var(--ink-dim)">$ ./xeno_infer_engine xeno_coder_mini.xeno --mode resident --steps 40
-<span style="color:var(--emerald)">DECODE_STATS:</span> {coder_tps:.2f} tok/s ({coder_sp:.2f}× PyTorch) | 40/40 (100.0%)
-$ ./xeno_infer_engine xeno_mini.xeno --mode xvm-ring --steps 40
-<span style="color:var(--emerald)">XVM_RING_STATS:</span> slots=2 vram_saved=50.0% | {mini_ring:.2f} tok/s | 40/40 exact
+<span style="color:var(--emerald)">CODER ENGINE v2.1:</span> {coder_tps:.1f} tok/s ({coder_sp:.2f}× PT) | 40/40 (100.0%)
+$ ./xeno_infer_engine xeno_mini.xeno --xvm-rr 8 --steps 40
+<span style="color:var(--emerald)">XVM_RR_STATS:</span> workers=8 agg={mini_rr8:.2f} tok/s (323.29/w) | all_b6_match=1
 $ ./xeno_infer_engine xeno_mini.xeno --mode exact-bucket --steps 40
-<span style="color:var(--amber)">EXACT_BUCKET_STATS:</span> {eb_tps:.2f} tok/s | max_diff={eb_mdiff:.3e} det={eb_det} f61={eb_fok}/{eb_frej}
+<span style="color:var(--amber)">EXACT_BUCKET_STATS:</span> {eb_tps:.2f} tok/s (62.96 ms) | max={eb_mdiff:.3e} det={eb_det} f61={eb_fok}/{eb_frej}
 <span style="color:var(--crimson)">[TAMPER CHECK]</span> 1-bit flip → INTEGRITY FAIL (exit=2)</pre>
           </div>
         </div>

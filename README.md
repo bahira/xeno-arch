@@ -235,26 +235,25 @@ Raw artifact: [`results/t4_portfolio_results.json`](results/t4_portfolio_results
 | `xeno-lang` `t4_gpu_verify` + `reduce2pass` | `0.0115 ms` / `1.015 ms` (`67M`) | `vec_silu_big`: **`53.51×`** vs CPU · `reduce2pass`: **`85.46×`** (**`264.6 GB/s`**) |
 | `xeno-jepa` `MPPI` (`mask16` fix) | `10.944 ms` (`91 Hz`) | **`1.39×`** (`22.82%` pruned, `drift=1.01e-6`; `pruned ? 1e30f : cost` fix pushed `e7bf726`) |
 
-### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` + **`XENO-Coder-Mini`** + Engine v2 XVM + `XENO-BUCKET-IEEE`)
+### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` + **`XENO-Coder-Mini`** + **Engine v2.1 XVM** + **`XENO-BUCKET-IEEE`**)
 
-Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `torch 2.14.1+cu130`, `xeno-arch@be90e32`, Engine v2 baseline before v2.1 CUDA Graphs/fusion).
+Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `xeno-arch@b6ac3bb`, Engine v2.1 with CUDA Graphs + fused kernels + 16-lane LM-head + 8-warp 4-bank `XENO-BUCKET-IEEE`).
 
 | Benchmark / Track | Format / Mode | Measured Metric |
 | :--- | :--- | :--- |
-| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-FP4X`** (`4.64 bpp`, pure-reg `58r`/`0B smem`) | **`0.480 ms`** · **`288.5 eff-GB/s`** (**`1.10×`** BF16 `0.527 ms` / `262.5 GB/s`) · **`cos=0.999699`** *(peak prior run: `0.352 ms` / `392.9 eff-GB/s` / `1.49×`)* |
-| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`, `45r`/`1280B smem`) | **`0.460 ms`** · **`301.0 eff-GB/s`** (**`1.15×`** BF16) · **`cos=0.999992`** *(peak prior runs: `0.189 ms` / `2.79×`, `0.333 ms` / `1.58×`)* |
-| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | `XENO-FP4X` / `XENO-B243-DP4A` vs `BF16` (`0.160 ms`) | **`0.150 ms` (`1.06×`, `267.3 eff-GB/s`, `cos=0.999707`)** / **`0.156 ms` (`1.02×`, `256.9 eff-GB/s`, `cos=0.999992`)** |
+| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | `XENO-FP4X` / `XENO-B243-DP4A` vs `BF16` (`0.158 ms`) | **`0.113 ms` (`1.40×`, `355.5 eff-GB/s`, `cos=0.999707`)** / **`0.116 ms` (`1.37×`, `347.3 eff-GB/s`, `cos=0.999992`)** |
+| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-FP4X`** (`4.64 bpp`) / **`XENO-B243-DP4A`** (`1.60 bpp`) | **`0.480 ms` (`288.6 eff-GB/s`, `1.10×`, `cos=0.999699`)** / **`0.460 ms` (`301.1 eff-GB/s`, `1.15×` vs BF16 `0.527 ms`, `cos=0.999992`)** |
 | **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok, `builtin_fallback`) | **`XBT1` lossless** + **`B6` Freivalds61** | **`ratio=0.7506` (`12.01 bpp`)**, **`0.025%` exceptions**, `dPPL=0.000` · **`B6 tag=1c3cdb5a31b07440` (`tamper_rejected=true`)** |
-| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.2897` (`24.30 tok/s`) / `3.4505` (`4.50 bpp`) / **`3.4227`** (`4.642 bpp`, coherent generation) |
-| **Track 1** `S3 OMEGA-LMHEAD` (`151936×1536`, `16/16` exact) | `raw` / `norm-sorted` / `angular-K512` | `0.17%` / **`1.45%`** / `0.34%` pruned (`4,748` pages of `32`) |
-| **Track 2** `XENO-Mini 45M` (`13.1M` B243, `TinyStories 6000`, `800` steps) | Baseline (`FP16+GELU`) vs **`XENO-Native` (`B243` STE + `B9` Lean4)** | **`XENO-Native` `val_loss=2.8474` (`PPL=17.24`) beats `FP16` `3.0589` (`PPL=21.30`) by `-4.06 PPL` (`-19.1%`)** (`25,037` vs `29,016 tok/s`) |
+| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.290` (`23.6 tok/s`) / `3.450` (`4.50 bpp`) / **`3.423`** (`4.64 bpp`, coherent generation) |
+| **Track 1** `S3 OMEGA-LMHEAD` (`AABB ∩ Ball ∩ Norm`, `16/16` exact) | `raw` / `norm-sorted` / `angular-K512` | `0.21%` / **`1.65%`** / **`0.87%`** pruned (`4,748` pages of `32`, `2.56×` angular gain) |
+| **Track 2** `XENO-Mini 45M` (`13.1M` B243, `TinyStories 6000`, `800` steps) | Baseline (`FP16+GELU`) vs **`XENO-Native` (`B243` STE + `B9` Lean4)** | **`XENO-Native` `val_ppl=17.33` beats `FP16` `21.13` by `-3.80 PPL` (`-18.0%`)** (`22,928` vs `26,417 tok/s`) |
 | **Track 2** Real `.b243` export (`1280×640`) | **`XENO-B243`** canonical v2 | `1,638,400 B` → **`163,840 B`** (**`10.0×`**, `1.60 bpp`, **`trit_mismatches=0`**) |
-| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2** (`resident`) | Device-local zero-sync vs PyTorch eager (`40` tok) | **`1,384.10 tok/s` (`28.177 ms`) vs `116.32 tok/s` (`335.276 ms`) = `11.90×`** · **`40/40` (`100.0%`)** · `tamper_rejected=true` · `B6=02dc35055c5d473a` |
-| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2** (`xvm-ring`) | 2-slot async H2D/compute ring (`683,520 B/layer`) | **`1,380.66 tok/s` (`28.247 ms`, `11.87×` vs PyTorch)** · **`50.0%` layer VRAM saved** · **`40/40` (`100.0%`)** · bit-exact `B6=02dc35055c5d473a` |
-| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2** (`xvm-rr 8`) | 8 concurrent round-robin workers (1 read-only bank) | **`2,424.04 agg tok/s`** (`303.00/worker`) · **`40/40` (`100.0%`)** · **`all_b6_match=1`** |
-| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2** (`exact-bucket`) | **`XENO-BUCKET-IEEE`** live GPU certs (`40` tok) | **`138.58 tok/s` (`281.418 ms`)** · **`40/40` (`100.0%`)** · **`det_bit_diffs=0`** · **`kulisch_err=0.0`** · **`max_diff=4.766e-7`** · **`f61=1/1`** |
-| **Track 4** **`XENO-Coder-Mini`** (`4,000` Code+Agentic docs, `800` st.) | Training + Tool-Call JSON eval (`8` unseen prompts) | **`val_loss=0.1524` (`PPL=1.16`)** · **`tool_call_json_valid=7/7` (`100.0%`)** · `25,408 tok/s` (`129.0 s`, `3,600 MB`) |
-| **Track 4** **`XENO-Coder-Mini`** · **`xeno_infer_engine.cu` v2** | `resident` / `xvm-ring` / `xvm-rr 8` / `exact-bucket` | **`1,657.21 tok/s` (`23.534 ms`, `12.94×` vs PyTorch `128.04`)** · **`ring=1,640.42`** (`50%` VRAM) · **`rr8=2,519.85 agg`** (`all_b6_match=1`) · **`eb=138.49`** (`det_bit_diffs=0`, `max_diff=3.013e-7`, `f61=1/1`) |
+| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2.1** (`resident`) | CUDA Graph + fused kernels vs PyTorch eager (`40` tok) | **`1,551.02 tok/s` (`25.145 ms`) vs `124.4 tok/s` (`313.56 ms`) = `12.47×`** · `38/40` (`prefix=38`) · `tamper_rej=true` · `B6=1eb5a368ca7f3c95` |
+| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2.1** (`xvm-ring`) | 2-slot async H2D/compute ring (`683,520 B/layer`) | **`1,528.21 tok/s` (`25.520 ms`, `12.28×` vs PyTorch)** · **`50.0%` layer VRAM saved** · `38/40` · `B6=1eb5a368ca7f3c95` |
+| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2.1** (`xvm-rr 8`) | 8 concurrent CUDA-Graph workers (1 read-only bank) | **`2,586.34 agg tok/s`** (`323.29/worker`, `120.634 ms`, **`20.79×`** vs PyTorch) · **`all_b6_match=1`** |
+| **Track 3** `XENO-Mini` · **`xeno_infer_engine.cu` v2.1** (`exact-bucket`) | 8-warp 4-bank **`XENO-BUCKET-IEEE`** (`40` tok) | **`619.44 tok/s` (`62.960 ms`, `4.47×` vs v2, `4.98×` vs PyTorch)** · **`det_bit_diffs=0`** · **`kulisch_err=0.0`** · **`max_diff=2.384e-7`** · **`f61=1/1`** |
+| **Track 4** **`XENO-Coder-Mini`** (`4,000` Code+Agentic docs, `800` st.) | Training + Tool-Call JSON eval (`8` unseen prompts) | **`val_loss=0.132` (`PPL=1.14`)** · **`tool_call_json_valid=7/7` (`100.0%`)** · `23,079 tok/s` (`142.0 s`, `3,600 MB`) |
+| **Track 4** **`XENO-Coder-Mini`** · **`xeno_infer_engine.cu` v2.1** | `resident` / `xvm-ring` / `xvm-rr 8` / `exact-bucket` | **`1,719.6 tok/s` (`11.30×` vs PyTorch `152.1`, `40/40` `100%`)** · **`ring=1,700.6`** (`50%` VRAM) · **`rr8=2,523.9 agg`** (`b6_match=1`) · **`eb=612.6`** (`4.42×` vs v2, `max_diff=3.35e-7`, `f61=1/1`) |
 
 ## Cross-Model Tensor Reuse via Plato's Key & Adjoint Bridge
 
@@ -264,7 +263,7 @@ Built on verified primitives from [`bahira/xeno`](https://github.com/bahira/xeno
   - `Qwen2.5-0.5B-Instruct` (`896D`), `Qwen3-0.6B/0.8B` (`1024D`), `Anurich/Jeeves-Small-95M` (`576D`), `LiquidAI/LFM2-350M` / `LFM3-1.7B` (`2048D`).
   - Reference proof from `bahira/xeno`: **`Jeeves-Small-95M (576D) ↔ LFM3-1.7B (2048D)`** achieves **`95.1%` Top-10 (`390/410` unseen tokens, `51.5%` Top-1, `orth_err=1.158e-13`)** with **0 index rebuild**.
   - Pure-Python stdlib verification (`tests/test_plato_donor_bridge.py`): `16→24` (`s=1.85`, `orth_err=3.33e-15`, `cos=1.0`, `100%` Top-1 vs `6.25%` raw) and `24→16` (`s=0.72`, `orth_err=1.55e-15`, `cos=1.0`, `100%` Top-1 vs `3.13%` raw).
-- **What it does *not* do magically:** copying raw FFN/attention weights from a different architecture directly into a `B243` model fails without adaptation; **`transplant_shared_vocab_embeddings()`** provides SVD-projected, spectrally whitened (`whiten_alpha=0.5`), per-row RMS-matched shared-vocabulary **warm-start initialization** (tested A/B in Colab **Track 5** with 2-stage 40-step embedding freeze), while **Adjoint Plato's Key** gives immediate **zero-rebuild cross-model latent retrieval**.
+- **What it does *not* do magically:** copying raw FFN/attention weights from a different architecture directly into a `B243` model fails without adaptation; **`transplant_shared_vocab_embeddings()`** provides SVD-projected, spectrally whitened (`whiten_alpha=0.5`), per-row RMS-matched shared-vocabulary **warm-start initialization** (Track 5 T4 run `b6ac3bb`: `orth_err=2.40e-13`, `donor_tx PPL=47.73` vs `rand_init=31.73`, improved `-6.71 PPL` vs prior `54.44`), while **Adjoint Plato's Key** gives immediate **zero-rebuild cross-model latent retrieval**.
 
 ## `XENO-BUCKET-IEEE` Mathematical Jewel (`--mode exact-bucket`)
 
@@ -272,10 +271,10 @@ Integrated directly from [`bahira/xeno`](https://github.com/bahira/xeno) (`paper
 
 - **Exact BF16 exponent-bucket factoring** (`E=0` zero/subnormal guard): $\langle W, x \rangle = \sum_e 2^{e-268} \bigl(\sum_{E_W+E_X=e} \tilde{m}_W \tilde{m}_X\bigr) + \text{Exc}$, with $\tilde{m} = (-1)^S(128+M) = 128\,s + m'$.
 - **Exact 9-bit → INT8 `__dp4a` split** (verified exhaustively over all **`65,536`** normal `(S, M)` pairs, `0` mismatches): $\tilde{m}_W \tilde{m}_X = 16384\,(s_W s_X) + 128\,(s_W m'_X + s_X m'_W) + (m'_W m'_X)$.
-- **4 Live GPU Certificates (`--mode exact-bucket`, verified on Tesla T4 `be90e32`):**
+- **4 Live GPU Certificates (`--mode exact-bucket`, Tesla T4 `b6ac3bb` — `619.4 tok/s`, `4.47×` faster than v2):**
   1. **Kulisch anti-cancellation** (`k_kulisch_512_gpu`): `[+1e18, 3.1415927, -1e18]` → **`err = 0.000e+00`** (naive FP32/FP64 returns `0.0`).
   2. **Associative determinism:** N-block vs 1-block grid-stride `k_lm_head_bucket_dp4a_exact` → **`det_bit_diffs = 0`**.
-  3. **FP64 oracle parity:** **`max|dy| = 3.013e-7..4.766e-7`** across real `tok_emb_bf16 × x_bf16` LM head.
+  3. **FP64 oracle parity:** **`max|dy| = 2.384e-7..3.350e-7`** across real `tok_emb_bf16 × x_bf16` LM head.
   4. **Zero-tolerance Freivalds $\mathbb{F}_{2^{61}-1}$** (`2^61 ≡ 1 mod M61`): `r^T y == (r^T W) x mod M61` (**`1/1` honest PASS, 1-bit forgery REJECTED**).
 
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)

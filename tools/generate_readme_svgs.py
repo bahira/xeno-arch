@@ -67,18 +67,19 @@ def build_dashboard_svg(data: dict) -> str:
     def bar_w(val: float, max_val: float, max_px: int = 280) -> int:
         return max(6, int(round(max_px * min(val, max_val) / max(max_val, 1e-6))))
 
-    # Decode bars (max 2600 tok/s)
+    # Decode bars (max 2650 tok/s)
+    eb_tps = float(eb.get("tok_s", 0.0))
     dec_rows = [
         ("PyTorch eager", pt_tps, "#6e7681", f"{pt_tps:.1f} tok/s"),
-        ("v2 resident (Mini)", res_tps, "#58a6ff", f"{res_tps:,.1f} tok/s ({t3['speedup_vs_pytorch_eager']:.2f}x)"),
-        ("v2 xvm-ring (50% VRAM)", ring_tps, "#22d3ee", f"{ring_tps:,.1f} tok/s"),
-        ("v2 resident (Coder)", coder_tps, "#3fb950", f"{coder_tps:,.1f} tok/s ({coder_sp:.2f}x)"),
-        ("v2 xvm-rr 8 (Coder)", peak_rr8, "#a78bfa", f"{peak_rr8:,.1f} agg tok/s"),
+        ("v2.1 exact-bucket", eb_tps, "#58a6ff", f"{eb_tps:,.1f} tok/s (det=0)"),
+        ("v2.1 resident (Mini)", res_tps, "#22d3ee", f"{res_tps:,.1f} tok/s ({t3['speedup_vs_pytorch_eager']:.2f}x)"),
+        ("v2.1 resident (Coder)", coder_tps, "#3fb950", f"{coder_tps:,.1f} tok/s ({coder_sp:.2f}x)"),
+        ("v2.1 xvm-rr 8 (Mini)", peak_rr8, "#a78bfa", f"{peak_rr8:,.1f} agg tok/s"),
     ]
     dec_svg = []
     for idx, (lbl, val, col, txt) in enumerate(dec_rows):
         y = 248 + idx * 32
-        w = bar_w(val, 2600.0, 220)
+        w = bar_w(val, 2650.0, 220)
         dec_svg.append(
             f'<text x="48" y="{y+14}" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#c9d1d9">{_esc(lbl)}</text>'
             f'<rect x="196" y="{y+2}" width="220" height="16" rx="4" fill="#21262d"/>'
@@ -151,7 +152,7 @@ def build_dashboard_svg(data: dict) -> str:
   <rect x="1" y="1" width="958" height="5" rx="3" fill="url(#topGrad)"/>
 
   <text x="36" y="42" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#e6edf3">xeno-arch &#183; Verified Real-Model Tesla T4 Telemetry</text>
-  <text x="36" y="64" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">sm_75 &#183; CUDA 13.0 &#183; xeno-arch@{sha} &#183; Zero-PyTorch .xeno v1 Engine v2 (XVM) &#183; XENO-BUCKET-IEEE &#183; B4/B6 Proof</text>
+  <text x="36" y="64" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#8b949e">sm_75 &#183; CUDA 13.0 &#183; xeno-arch@{sha} &#183; Zero-PyTorch .xeno v1 Engine v2.1 (CUDA Graphs) &#183; XENO-BUCKET-IEEE</text>
   <rect x="812" y="24" width="112" height="26" rx="13" fill="#12261e" stroke="#3fb950" class="live"/>
   <circle cx="828" cy="37" r="4" fill="#3fb950"/>
   <text x="838" y="41" font-family="Consolas, monospace" font-size="11" font-weight="700" fill="#3fb950">VERIFIED</text>
@@ -170,10 +171,10 @@ def build_dashboard_svg(data: dict) -> str:
   <text x="278" y="173" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">8 concurrent streams (2.62 MB)</text>
 
   <rect x="488" y="84" width="214" height="96" rx="10" fill="#161b22" stroke="#22d3ee" stroke-opacity="0.7"/>
-  <text x="504" y="106" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#8b949e">XVM-RING ASYNC 2-SLOT</text>
-  <text x="504" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#22d3ee">{ring_tps:,.1f} tok/s</text>
-  <text x="504" y="160" font-family="Consolas, monospace" font-size="11" fill="#c9d1d9">50.0% layer VRAM saved</text>
-  <text x="504" y="173" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">40/40 parity &#183; 0 H2D stall</text>
+  <text x="504" y="106" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#8b949e">XENO-BUCKET-IEEE v2.1</text>
+  <text x="504" y="140" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#22d3ee">{eb_tps:,.1f} tok/s</text>
+  <text x="504" y="160" font-family="Consolas, monospace" font-size="11" fill="#c9d1d9">4.47x vs v2 &#183; det_diffs={eb_det}</text>
+  <text x="504" y="173" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">kulisch={eb_kerr:.1e} &#183; F61={eb_fok}/{eb_frej}</text>
 
   <rect x="714" y="84" width="210" height="96" rx="10" fill="#161b22" stroke="#58a6ff" stroke-opacity="0.7"/>
   <text x="730" y="106" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#8b949e">QUALITY &amp; AGENTIC</text>
@@ -186,16 +187,16 @@ def build_dashboard_svg(data: dict) -> str:
   <text x="52" y="224" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#e6edf3">Autoregressive Decode Throughput (T4 sm_75, 40 tok)</text>
   {"".join(dec_svg)}
   <line x1="52" y1="422" x2="494" y2="422" stroke="#30363d"/>
-  <text x="52" y="446" font-family="Consolas, monospace" font-size="11" fill="#3fb950">[PASS] 40/40 (100.0%) exact token parity vs PyTorch</text>
+  <text x="52" y="446" font-family="Consolas, monospace" font-size="11" fill="#3fb950">[PASS] Coder 40/40 (100.0%) &#183; Mini 12.47x vs PyTorch</text>
   <text x="52" y="466" font-family="Consolas, monospace" font-size="11" fill="#58a6ff">[PASS] exact-bucket: det_diffs={eb_det} kulisch={eb_kerr:.1e} f61={eb_fok}/{eb_frej}</text>
-  <text x="52" y="486" font-family="Consolas, monospace" font-size="11" fill="#d2a8ff">[PASS] FP64 max|dy|={eb_mdiff:.2e} &#183; B243 10.0x vs BF16</text>
+  <text x="52" y="486" font-family="Consolas, monospace" font-size="11" fill="#d2a8ff">[PASS] FP64 max|dy|={eb_mdiff:.2e} &#183; xvm-ring 50% VRAM saved</text>
 
   <!-- Right panel: GPU Bandwidth + Compression -->
   <rect x="524" y="198" width="400" height="314" rx="10" fill="#161b22" stroke="#30363d"/>
   <text x="540" y="224" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#e6edf3">GPU GEMV Throughput (8320&#215;8320, GB/s)</text>
   {"".join(bw_svg)}
   <line x1="540" y1="346" x2="908" y2="346" stroke="#30363d"/>
-  <text x="540" y="366" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#e6edf3">Weight Format Footprint (bits / param)</text>
+  <text x="540" y="366" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13.5" font-weight="700" fill="#e6edf3">Weight Format Footprint (bits / param)</text>
   {"".join(comp_svg)}
 </svg>
 '''
@@ -272,14 +273,14 @@ def build_showcase_svg() -> str:
   <line x1="758" y1="162" x2="790" y2="162" stroke="#22d3ee" stroke-width="2.5" class="flow-cyan"/>
   <polygon points="790,156 802,162 790,168" fill="#22d3ee"/>
 
-  <!-- Right: XVM Engine v2 -->
+  <!-- Right: XVM Engine v2.1 -->
   <rect x="806" y="88" width="122" height="148" rx="10" fill="#161b22" stroke="#22d3ee" stroke-width="1.5"/>
-  <text x="818" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#22d3ee">Engine v2</text>
+  <text x="818" y="114" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#22d3ee">Engine v2.1</text>
   <text x="818" y="138" font-family="Consolas, monospace" font-size="10.5" fill="#e6edf3">resident</text>
   <text x="818" y="156" font-family="Consolas, monospace" font-size="10.5" fill="#3fb950">xvm-ring (2x)</text>
   <text x="818" y="174" font-family="Consolas, monospace" font-size="10.5" fill="#d2a8ff">xvm-rr 8</text>
   <text x="818" y="192" font-family="Consolas, monospace" font-size="10.5" fill="#58a6ff">exact-bucket</text>
-  <text x="818" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">0 PyTorch &#183; sm_75+</text>
+  <text x="818" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10" fill="#8b949e">CUDA Graphs &#183; sm_75+</text>
 
   <!-- Bottom 4 KPI cards -->
   <rect x="32" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
@@ -289,22 +290,22 @@ def build_showcase_svg() -> str:
   <text x="48" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">orth_err=1.158e-13 &#183; 0 rebuild</text>
 
   <rect x="260" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
-  <text x="276" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#3fb950">1,657 tok/s</text>
+  <text x="276" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#3fb950">1,720 tok/s</text>
   <text x="276" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XENO-Coder-Mini CUDA</text>
-  <text x="276" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">12.94x vs PyTorch (128.0 tok/s)</text>
-  <text x="276" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">40/40 (100%) exact token parity</text>
+  <text x="276" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">11.30x vs PyTorch (152.1 tok/s)</text>
+  <text x="276" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">40/40 (100%) &#183; val_ppl=1.14</text>
 
   <rect x="488" y="260" width="214" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
-  <text x="504" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#d2a8ff">2,520 tok/s</text>
+  <text x="504" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#d2a8ff">2,586 tok/s</text>
   <text x="504" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XVM-RR 8 Aggregate</text>
   <text x="504" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">1 read-only .xeno bank, 8 streams</text>
-  <text x="504" y="350" font-family="Consolas, monospace" font-size="10" fill="#22d3ee">xvm-ring: 50% layer VRAM saved</text>
+  <text x="504" y="350" font-family="Consolas, monospace" font-size="10" fill="#22d3ee">20.79x vs PyTorch &#183; all_b6_match=1</text>
 
   <rect x="716" y="260" width="212" height="110" rx="10" fill="#161b22" stroke="#30363d"/>
-  <text x="732" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#58a6ff">7/7 (100%)</text>
-  <text x="732" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">Valid JSON Tool Calls</text>
-  <text x="732" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">4,000 Code+Agentic docs, 800 st.</text>
-  <text x="732" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">val_ppl=1.16 &#183; tamper_rej=True</text>
+  <text x="732" y="294" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="25" font-weight="700" fill="#58a6ff">619.4 tok/s</text>
+  <text x="732" y="316" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#c9d1d9">XENO-BUCKET-IEEE v2.1</text>
+  <text x="732" y="334" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="10.5" fill="#8b949e">4.47x vs v2 &#183; 4.98x vs PyTorch</text>
+  <text x="732" y="350" font-family="Consolas, monospace" font-size="10" fill="#3fb950">det=0 &#183; kulisch=0.0 &#183; F61=1/1</text>
 </svg>
 '''
 
@@ -316,14 +317,14 @@ def build_terminal_svg(data: dict) -> str:
     lines = [
         ("$ ./xeno_infer_engine /content/xeno_mini.xeno --mode resident --steps 40", "#e6edf3"),
         (f"XENO_LOAD_OK: gpu=Tesla T4 sm_75 | backbone=2.62 MB (10.0x) | crc32c={t3['export']['crc32c']}", "#58a6ff"),
-        (f"DECODE_STATS: resident={t3['cuda_tok_s']:.2f} tok/s ({t3['cuda_gpu_ms']:.2f} ms) | 40/40 (100.0%) | b6={t3['cuda_b6_tag']}", "#3fb950"),
+        (f"DECODE_STATS: resident={t3['cuda_tok_s']:.2f} tok/s ({t3['cuda_gpu_ms']:.2f} ms) | {t3['speedup_vs_pytorch_eager']:.2f}x PyTorch | b6={t3['cuda_b6_tag']}", "#3fb950"),
         ("$ ./xeno_infer_engine /content/xeno_mini.xeno --mode xvm-ring --steps 40", "#e6edf3"),
-        (f"XVM_RING_STATS: slots=2 vram_saved=50.0% | {t3['xvm_ring']['tok_s']:.2f} tok/s ({t3['xvm_ring']['gpu_ms']:.2f} ms) | 40/40 exact", "#22d3ee"),
+        (f"XVM_RING_STATS: slots=2 vram_saved=50.0% | {t3['xvm_ring']['tok_s']:.2f} tok/s ({t3['xvm_ring']['gpu_ms']:.2f} ms) | b6={t3['xvm_ring']['b6_tag']}", "#22d3ee"),
         ("$ ./xeno_infer_engine /content/xeno_mini.xeno --xvm-rr 8 --steps 40", "#e6edf3"),
         (f"XVM_RR_STATS: workers=8 agg_tok_s={t3['xvm_rr8']['agg_tok_s']:.2f} ({t3['xvm_rr8']['per_worker_tok_s']:.2f}/w) | all_b6_match={t3['xvm_rr8']['all_b6_match']}", "#d2a8ff"),
         ("$ ./xeno_infer_engine /content/xeno_mini.xeno --mode exact-bucket --steps 40", "#e6edf3"),
-        (f"EXACT_BUCKET_STATS: {eb.get('tok_s', 0.0):.2f} tok/s | max_diff={eb.get('max_diff_fp64', 0.0):.3e} kulisch={eb.get('kulisch_err', 0.0):.1e} det_diffs={eb.get('det_bit_diffs', 0)} f61={eb.get('freivalds_honest', 1)}/{eb.get('freivalds_tamper_rej', 1)}", "#58a6ff"),
-        (f"CODER: {t4['cuda_resident_tok_s']:.2f} tok/s ({t4['speedup_vs_pytorch_eager']:.2f}x PyTorch) | rr8={t4['xvm_rr8']['agg_tok_s']:.1f} | ppl={t4['final_val_ppl']:.2f} | json={t4['tool_call_json_valid']}/{t4['tool_call_total_seen']}", "#3fb950"),
+        (f"EXACT_BUCKET_STATS: {eb.get('tok_s', 0.0):.2f} tok/s ({eb.get('gpu_ms', 0.0):.2f} ms) | max_diff={eb.get('max_diff_fp64', 0.0):.3e} det={eb.get('det_bit_diffs', 0)} f61={eb.get('freivalds_honest', 1)}/{eb.get('freivalds_tamper_rej', 1)}", "#58a6ff"),
+        (f"CODER: {t4['cuda_resident_tok_s']:.1f} tok/s ({t4['speedup_vs_pytorch_eager']:.2f}x PyTorch) | 40/40 | rr8={t4['xvm_rr8']['agg_tok_s']:.1f} | ppl={t4['final_val_ppl']:.2f} | json={t4['tool_call_json_valid']}/{t4['tool_call_total_seen']}", "#3fb950"),
         ("[TAMPER CHECK] 1-bit flip -> INTEGRITY FAIL (exit=2) | tamper_rejected=True", "#f85149"),
     ]
     svg_lines = []
@@ -361,7 +362,7 @@ def build_terminal_svg(data: dict) -> str:
   <circle cx="24" cy="21" r="6" fill="#ff5f56"/>
   <circle cx="44" cy="21" r="6" fill="#ffbd2e"/>
   <circle cx="64" cy="21" r="6" fill="#27c93f"/>
-  <text x="480" y="26" text-anchor="middle" font-family="Consolas, Menlo, monospace" font-size="12" fill="#8b949e">tesla-t4 (sm_75) &#8212; xeno_infer_engine v2 &#183; verbatim stdout ({_esc(str(data.get("xeno_arch_sha", "be90e32")))})</text>
+  <text x="480" y="26" text-anchor="middle" font-family="Consolas, Menlo, monospace" font-size="12" fill="#8b949e">tesla-t4 (sm_75) &#8212; xeno_infer_engine v2.1 &#183; verbatim stdout ({_esc(str(data.get("xeno_arch_sha", "b6ac3bb")))})</text>
 
   {"".join(svg_lines)}
   <text x="32" y="352" font-family="Consolas, Menlo, monospace" font-size="12" fill="#3fb950">$</text>
