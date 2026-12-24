@@ -127,9 +127,6 @@ def main() -> None:
   <title>xeno-arch — Silicon-Native AI &amp; Zero-PyTorch .xeno CUDA Engine v2.1</title>
   <meta name="description" content="Silicon-native neuro-symbolic AI, standalone zero-PyTorch .xeno CUDA inference engine (12.94× faster, 10× smaller, -50% VRAM), XENO-BUCKET-IEEE bit-exact arithmetic, Plato's Key cross-model bridge, Lean 4 proofs, and 12 zero-import WASM32 modules.">
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23f59e0b'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-family='monospace' font-size='20' font-weight='800' fill='%23090a0d'%3EX%3C/text%3E%3C/svg%3E">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
