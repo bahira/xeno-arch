@@ -175,6 +175,7 @@ def main() -> None:
             <a class="btn btn-primary" href="https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb">Open Tesla T4 Notebook</a>
             <a class="btn btn-secondary" href="#bucket-ieee">Test XENO-BUCKET-IEEE</a>
             <a class="btn btn-ghost" href="#wasm-console">Run Live WASM</a>
+            <a class="btn btn-ghost" href="https://huggingface.co/spaces/ichibanm/xeno-studio">XENO Studio (HF)</a>
           </div>
           <div class="hero-meta">
             <span>Verified on <strong>Tesla T4 sm_75 ({sha})</strong></span>
@@ -759,6 +760,25 @@ $ ./xeno_infer_engine xeno_mini.xeno --mode exact-bucket --steps 40
             <div class="plato-meta">orth_err = {p5_orth:.3e} · whiten_alpha=0.5 · row_rms_match=True</div>
           </article>
         </div>
+      </div>
+    </section>
+
+    <!-- RUNTIME -->
+    <section class="section" id="runtime">
+      <div class="container">
+        <div class="section-head">
+          <p class="section-kicker">Portable C11 · .xeno v1 + v2</p>
+          <h2>Run it anywhere: <code>pip install</code> &amp; go</h2>
+          <p class="section-desc">Verifiable CPU inference, OpenAI-compatible server, HF → .xeno converter. x86_64 + ARM64 CI.</p>
+        </div>
+        <pre class="code-block"><code>xeno selftest
+xeno train --text-file corpus.txt --out m.xeno
+xeno verify m.xeno
+xeno run m.xeno --prompt "XENO is" --mode exact-bucket
+xeno serve m.xeno</code></pre>
+        <p><a class="btn btn-primary" href="https://huggingface.co/spaces/ichibanm/xeno-studio">Open XENO Studio</a>
+        <a class="btn btn-secondary" href="https://huggingface.co/ichibanm/XENO-Micro-Verified">XENO-Micro-Verified</a>
+        <a class="btn btn-ghost" href="https://huggingface.co/collections/ichibanm/xeno-silicon-native-ai-suite-6b2d403793c0110ea7eeb748">HF Collection</a></p>
       </div>
     </section>
 

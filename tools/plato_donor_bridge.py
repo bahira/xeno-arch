@@ -446,7 +446,7 @@ def project_donor_matrix_svd(
     W_donor: Any,
     d_target: int,
     target_std: float = 0.02,
-    whiten_alpha: float = 0.5,
+    whiten_alpha: float = 0.0,
     row_rms_match: bool = True,
 ) -> Any:
     """Project donor matrix (N, d_donor) -> (N, d_target) via orthogonal SVD subspace.
@@ -492,7 +492,7 @@ def transplant_shared_vocab_embeddings(
     donor_emb_weight: Any,
     donor_tokenizer: Any,
     target_std: float = 0.02,
-    whiten_alpha: float = 0.5,
+    whiten_alpha: float = 0.0,
     row_rms_match: bool = True,
 ) -> dict[str, Any]:
     """Copy SVD-projected donor embeddings for exact shared vocabulary strings."""
@@ -533,6 +533,27 @@ def transplant_shared_vocab_embeddings(
         "whiten_alpha": float(whiten_alpha),
         "row_rms_match": bool(row_rms_match),
         "mean_row_rms": round(mean_row_rms, 6),
+    }
+
+
+def recommend_warmstart_config(tied_embeddings: bool, whiten_alpha: float = 0.0) -> dict[str, Any]:
+    """Recommend safe warm-start hyperparameters for Plato shared-vocab transplant.
+
+    When tok_emb and lm_head share storage (tied_embeddings=True), freezing tok_emb
+    also freezes lm_head and stalls output distribution adaptation. Either untie
+    lm_head before freezing or set freeze_tok_emb_steps=0.
+    """
+    return {
+        "tied_embeddings": bool(tied_embeddings),
+        "whiten_alpha": float(whiten_alpha),
+        "row_rms_match": True,
+        "freeze_tok_emb_steps": 0 if tied_embeddings else 20,
+        "unfreeze_lm_head_immediately": True,
+        "note": (
+            "tied_embeddings=True: do NOT freeze tok_emb (lm_head shares weights)."
+            if tied_embeddings
+            else "tied_embeddings=False: safe to warm up with tok_emb frozen briefly while lm_head adapts."
+        ),
     }
 
 

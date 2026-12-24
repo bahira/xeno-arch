@@ -1,0 +1,5 @@
+XENO is a silicon-native AI format. Weights are packed in base-243: five ternary trits per byte, 1.6 bits per weight.
+Every model carries a CRC32C and a Freivalds F61 fingerprint, so one flipped bit is rejected before a single token is computed.
+The exact-bucket mode accumulates dot products with a Kulisch accumulator, so the result is bit-identical on any CPU.
+Verifiable inference means the answer comes with a receipt: model hash, tokens, and a deterministic tag anyone can replay.
+Small, fast, honest. Trust the math, then trust the model. XENO runs on a plain CPU with portable C11.

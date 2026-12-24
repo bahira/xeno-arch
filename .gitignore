@@ -3,3 +3,6 @@ __pycache__/
 .pytest_cache/
 *.o
 native/stubs/
+native/xeno_infer_cpu
+*.xeno
+*.xeno.cert.json

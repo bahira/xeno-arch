@@ -7,6 +7,8 @@
 [![CI](https://github.com/bahira/xeno-arch/actions/workflows/ci.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/ci.yml)
 [![Shift-Left Gate](https://github.com/bahira/xeno-arch/actions/workflows/shift-left.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/shift-left.yml)
 [![CUDA Compile](https://github.com/bahira/xeno-arch/actions/workflows/cuda-compile.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/cuda-compile.yml)
+[![XENO Runtime CI](https://github.com/bahira/xeno-arch/actions/workflows/xeno-runtime.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/xeno-runtime.yml)
+[![HF Space](https://img.shields.io/badge/%F0%9F%A4%97%20Space-xeno--studio-F59E0B)](https://huggingface.co/spaces/ichibanm/xeno-studio)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live%20WASM%20Lab-1f6feb?logo=github)](https://bahira.github.io/xeno-arch/)
 [![Lean 4](https://img.shields.io/badge/Lean%204-v4.16.0%203%2F3%20PASS-3fb950.svg)](results/lean4/)
 [![WASM32](https://img.shields.io/badge/WASM32-12%2F12%20zero--import-a78bfa.svg)](https://bahira.github.io/xeno-arch/)
@@ -174,6 +176,30 @@ Every breakthrough ships with native C / XL v1.6, a **zero-import freestanding `
 | **B10** | **`XENO-STACK` E2E** | `T=4096, D=64, 2L`: **`2.663×`** smaller, **`98.46%` `exp()` cut**, `55/64` drafts, **`2/2` live SDCs healed**, **`2.09×` step / `3.88×` effective** | `healed_vs_clean_bf16_max_err = 2.98e-8` (`cos=1.0`); unhealed hits `inf`/`NaN` | composed `.so` |
 | **B11** | **`QUANTUM-THERMO-EBM`** | `NQ=20` (`1.0M` states, `ε=0.01`): **`99.9847%` pruned**, bracket `0.00999`; **`NQ=24` (`16.8M`): `12.47 ms` native / `14.08 ms` WASM, `99.9992%` pruned, bracket `0.04998`** | Native ↔ WASM **`0.0` exact diff**, `ferro`/`zero` degenerate controls exact | `35.7 KB` (`0` imp) |
 | **B12** | **`OMEGA-BOLTZMANN`** | Zero-MCMC exact Boltzmann sampler: **`NQ=12`** `20k` draws **`97.98%` acc** (`28.23 ms`, `z=1.04`, `TVD=0.0343` vs i.i.d. `0.0376`); **`NQ=20`** `98.67%` acc (`20.05 ms`); **`NQ=24`** `90.74%` acc (`29.27 ms` / `35.06 ms` WASM) | Native ↔ WASM **`0/23,000` draw mismatches (bit-exact)** | shared w/ B11 |
+
+## `xeno` CLI + Portable C11 CPU Runtime (`.xeno` v1 + v2, zero GPU)
+
+```bash
+pip install git+https://github.com/bahira/xeno-arch          # stdlib-only core; numpy optional
+xeno selftest                                                # Kulisch + F61 + tamper, portable C11
+xeno train --text-file corpus.txt --out m.xeno                  # ternary-STE micro-LM -> verified .xeno v2
+xeno verify m.xeno                                           # CRC32C + Freivalds F61
+xeno run m.xeno --prompt "XENO is" --mode exact-bucket       # bit-exact on any CPU
+xeno serve m.xeno --port 8000                                # OpenAI-compatible /v1/chat/completions
+xeno convert ./Qwen2.5-0.5B-Instruct --out out.xeno             # HF safetensors -> .xeno v2 (GQA, SwiGLU, RoPE, QKV bias)
+```
+
+- Engine: [`native/xeno_infer_cpu.c`](native/xeno_infer_cpu.c) (`gcc -O3 -std=c11 -Wall -Wextra -Werror`, no AVX-512, x86_64 + ARM64 in [`xeno-runtime.yml`](.github/workflows/xeno-runtime.yml)).
+- `.xeno` v2: 96 B header, compact 1.60 bpw B243, RMSNorm + RoPE + GQA + SwiGLU, optional QKV bias / untied head, Proof Receipts (`*.xeno.cert.json`).
+- Measured on the CI-class x86_64 sandbox (`tools/bench_vs_external.py`, 8 steps, no external-engine numbers claimed):
+
+| Model | File | resident tok/s | exact-bucket tok/s | `det_bit_diffs` | `kulisch_err` |
+|---|---|---|---|---|---|
+| v1 640D 2L | 1.45 MB | 373.5 | 318.0 | 0 | 0.0 |
+| v2 256D GQA 2L | 377 KB | 1453.96 | 1102.83 | 0 | 0.0 |
+
+- Live: [HF Space `ichibanm/xeno-studio`](https://huggingface.co/spaces/ichibanm/xeno-studio) (in-browser tamper lab), [`XENO-Micro-Verified`](https://huggingface.co/ichibanm/XENO-Micro-Verified), [XENO Silicon-Native AI Suite collection](https://huggingface.co/collections/ichibanm/xeno-silicon-native-ai-suite-6b2d403793c0110ea7eeb748). The Gradio Studio source (chat, live training, tamper lab) is in [`space/`](space/) for PRO/local hosting.
+- Plato warm-start fix: `whiten_alpha` default `0.5 → 0.0` (`recommend_warmstart_config`).
 
 ## Reproduce
 

@@ -73,11 +73,21 @@ def test_transplant_api_defaults() -> None:
     import inspect
 
     sig_proj = inspect.signature(pdb.project_donor_matrix_svd)
-    assert sig_proj.parameters["whiten_alpha"].default == 0.5
+    assert sig_proj.parameters["whiten_alpha"].default == 0.0
     assert sig_proj.parameters["row_rms_match"].default is True
     sig_tx = inspect.signature(pdb.transplant_shared_vocab_embeddings)
-    assert sig_tx.parameters["whiten_alpha"].default == 0.5
+    assert sig_tx.parameters["whiten_alpha"].default == 0.0
     assert sig_tx.parameters["row_rms_match"].default is True
+
+
+def test_recommend_warmstart_config() -> None:
+    tied = pdb.recommend_warmstart_config(tied_embeddings=True)
+    assert tied["freeze_tok_emb_steps"] == 0
+    assert tied["unfreeze_lm_head_immediately"] is True
+    assert tied["whiten_alpha"] == 0.0
+    untied = pdb.recommend_warmstart_config(tied_embeddings=False)
+    assert untied["freeze_tok_emb_steps"] > 0
+    assert untied["unfreeze_lm_head_immediately"] is True
 
 
 def test_project_donor_matrix_svd_rms_and_whitening() -> None:
@@ -104,6 +114,6 @@ def test_project_donor_matrix_svd_rms_and_whitening() -> None:
     tok_d = _FakeTok({f"t{i}": i for i in range(16)})
     info = pdb.transplant_shared_vocab_embeddings(tgt, tok_t, raw[:16], tok_d, target_std=0.02)
     assert info["shared_tokens"] == 16
-    assert info["whiten_alpha"] == 0.5
+    assert info["whiten_alpha"] == 0.0
     assert info["row_rms_match"] is True
     assert abs(info["mean_row_rms"] - 0.02) < 1e-4
