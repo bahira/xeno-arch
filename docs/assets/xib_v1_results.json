@@ -1,0 +1,321 @@
+{
+  "benchmark": "XIB-v1",
+  "timestamp_utc": "2026-12-21T22:42:08Z",
+  "ecosystem_imports_verified": {
+    "bernstein_coeffs": true,
+    "shifted_power_coeffs": true,
+    "hull": true,
+    "Iv": true,
+    "frac": true,
+    "SuperPage": true,
+    "build_superpages": true,
+    "certified_superpage_topk": true,
+    "rodrigues_so3": true,
+    "apply_block_so3": true,
+    "verify_isometry": true,
+    "certified_rollout_topk": true
+  },
+  "ecosystem_status": {
+    "kernel_forge": true,
+    "omega_inference": true,
+    "xeno_jepa": true,
+    "xeno_lang_xlc": true,
+    "vaektor_c": true,
+    "xeno_osfs_heal": true,
+    "native_so": true,
+    "wasm": true
+  },
+  "has_avx512f": true,
+  "axes": {
+    "ST-Group": {
+      "s3_std_transformer": {
+        "params": 9894,
+        "train_loss_final": 1.17,
+        "id_acc_pct": 12.78,
+        "ood_l64_acc_pct": 18.75,
+        "ood_ci95": [
+          18.75,
+          14.06,
+          23.83
+        ]
+      },
+      "s3_lie_kan_ssm": {
+        "params": 162,
+        "train_loss_final": 0.0,
+        "id_acc_pct": 100.0,
+        "ood_l64_acc_pct": 98.44,
+        "ood_ci95": [
+          98.44,
+          96.88,
+          99.61
+        ],
+        "state_norm_drift_l64": 7.105427357601002e-15
+      },
+      "s3_mcnemar_ood": {
+        "a_wins": 0,
+        "b_wins": 204,
+        "n_discordant": 204,
+        "p_value": 7.778769097326427e-62
+      },
+      "parity_std_transformer": {
+        "params": 4418,
+        "id_acc_pct": 52.22,
+        "ood_l64_acc_pct": 49.61
+      },
+      "parity_ternlog_ssm": {
+        "params": 8,
+        "learned_imm8": "0x1C",
+        "id_acc_pct": 100.0,
+        "ood_l64_acc_pct": 100.0
+      },
+      "parity_mcnemar_ood": {
+        "a_wins": 0,
+        "b_wins": 129,
+        "n_discordant": 129,
+        "p_value": 2.938735877055719e-39
+      }
+    },
+    "AR-Needle": {
+      "clustered_1024": {
+        "exact_recall_pct": 100.0,
+        "drift_count": 0,
+        "avg_evals_used": 34.12,
+        "ops_pruned_pct": 96.67,
+        "pages_pruned_pct": 96.67,
+        "omega_latency_us": 378.92,
+        "dense_latency_us": 775.51
+      },
+      "uniform_adversarial_1024": {
+        "exact_recall_pct": 100.0,
+        "drift_count": 0,
+        "avg_evals_used": 1024.0,
+        "ops_pruned_pct": 0.0,
+        "pages_pruned_pct": 0.0,
+        "omega_latency_us": 2937.95,
+        "dense_latency_us": 833.64
+      },
+      "softmax_flat_sqrt_d": {
+        "temperature": 5.657,
+        "eps": 0.01,
+        "avg_pages_pruned_pct": 0.0,
+        "max_observed_err": 0.0,
+        "max_proven_mass_bound": 0.0
+      },
+      "softmax_sharp_temp_007": {
+        "temperature": 0.07,
+        "eps": 0.001,
+        "avg_pages_pruned_pct": 0.0,
+        "max_observed_err": 0.0,
+        "max_proven_mass_bound": 0.0
+      }
+    },
+    "WM-SE3": {
+      "mlp_baseline": {
+        "params": 1735,
+        "final_geodesic_err_rad": 2.1862,
+        "final_trans_err": 620.7346,
+        "max_quat_norm_drift": 2401.9792258108455
+      },
+      "lie_vaektor_manifold": {
+        "params": 0,
+        "final_geodesic_err_rad": 0.0,
+        "final_trans_err": 0.0,
+        "max_quat_norm_drift": 2.220446049250313e-16
+      },
+      "note": "Exact Vaektor SE(3) manifold step eliminates quaternion drift on H=30 unseen rotated frames; MLP baseline suffers Euclidean drift."
+    },
+    "LOG-Synth": {
+      "mlp_baseline": {
+        "params": 418,
+        "heldout_exact_acc_pct": 43.75
+      },
+      "ternlog_net": {
+        "params": 16,
+        "gates": 2,
+        "heldout_exact_acc_pct": 100.0,
+        "learned_imm8": [
+          [
+            "0xE8",
+            "0x96"
+          ]
+        ],
+        "vpternlog_instructions": 11,
+        "avx512_parity_ok": true,
+        "avx512_gsamples_per_sec": 1.42,
+        "avx512_ns_per_sample": 0.7066
+      },
+      "mcnemar_heldout": {
+        "a_wins": 0,
+        "b_wins": 18,
+        "n_discordant": 18,
+        "p_value": 7.62939453125e-06
+      }
+    },
+    "PLAN-Omega": {
+      "n_envs": 64,
+      "n_candidates": 256,
+      "horizon": 12,
+      "total_brute_steps": 3072,
+      "omega_optimal_rate_pct": 100.0,
+      "false_prunes": 0,
+      "avg_steps_used": 40.3,
+      "avg_steps_saved_pct": 98.69,
+      "ci95_saved_pct": [
+        98.69,
+        98.66,
+        98.72
+      ]
+    },
+    "CERT-Bound": {
+      "kan_bernstein": {
+        "params": 32,
+        "id_mse": 2e-05,
+        "containment_soundness_pct": 100.0,
+        "ood_auroc_pct": 100.0,
+        "avg_id_hull_width": 0.0991,
+        "avg_ood_score": 17.5576
+      },
+      "mlp_magnitude_baseline": {
+        "params": 321,
+        "id_mse": 6e-05,
+        "containment_soundness_pct": null,
+        "ood_auroc_pct": 56.43
+      }
+    },
+    "RES-Lazarus": {
+      "xeno_synth_resilience": {
+        "compression": {
+          "raw_fp32_bytes": 776,
+          "raw_bf16_bytes": 388,
+          "xbt1_bytes": 579,
+          "ratio_vs_bf16": 1.4922680412371134,
+          "ratio_vs_fp32": 0.7461340206185567,
+          "savings_vs_bf16_pct": -49.22680412371135,
+          "savings_vs_fp32_pct": 25.386597938144327
+        },
+        "lazarus_memcmp_zero": true,
+        "lazarus_weights_exact": true,
+        "lazarus_rc": 0,
+        "super_tile_compression": {
+          "raw_fp32_bytes": 776,
+          "raw_bf16_bytes": 388,
+          "xbt1_bytes": 327,
+          "ratio_vs_bf16": 0.8427835051546392,
+          "ratio_vs_fp32": 0.4213917525773196,
+          "savings_vs_bf16_pct": 15.721649484536082,
+          "savings_vs_fp32_pct": 57.860824742268036
+        }
+      },
+      "transformer_xbt1_compression": {
+        "raw_fp32_bytes": 39576,
+        "raw_bf16_bytes": 19788,
+        "xbt1_bytes": 15885,
+        "ratio_vs_bf16": 0.8027592480291086,
+        "ratio_vs_fp32": 0.4013796240145543,
+        "savings_vs_bf16_pct": 19.724075197089142,
+        "savings_vs_fp32_pct": 59.86203759854457
+      },
+      "clean_tf_id_acc_pct": 12.78,
+      "burst_trials": 32,
+      "unprotected_nan_or_inf_trials": 0,
+      "unprotected_retention_pct": 100.0,
+      "healed_memcmp_zero_count": 32,
+      "healed_retention_pct": 100.0,
+      "unprotected_avg_acc_drop_pp": -2.33,
+      "unprotected_max_acc_drop_pp": 0.56,
+      "healed_avg_acc_drop_pp": 0.0,
+      "wasm_runtime": {
+        "bytes": 10667,
+        "imports": 0,
+        "so3_norm_err": 7.723344983556757e-07,
+        "ternlog_parity_ok": true,
+        "ternlog_gsamples_s": 1.4901763326818769,
+        "lazarus_rc": 0,
+        "lazarus_memcmp_zero": true,
+        "lazarus_heal_ms": 1.7082100000000011,
+        "omega_exact_match": true,
+        "omega_evals_used": 16,
+        "omega_pages_pruned": 15,
+        "omega_total_pages": 16
+      }
+    }
+  },
+  "architectures": {
+    "StdTransformer": {
+      "name": "StdTransformer + MLP",
+      "role": "Fair dense baseline (Pre-LN 2L Transformer + GELU MLP)",
+      "params": 9894,
+      "axis_scores": {
+        "ST-Group": 34.18,
+        "AR-Needle": 50.0,
+        "WM-SE3": 11.23,
+        "LOG-Synth": 43.75,
+        "PLAN-Omega": 50.0,
+        "CERT-Bound": 56.43,
+        "RES-Lazarus": 100.0
+      },
+      "composite_xib_v1": 49.37
+    },
+    "LIE-KAN-SSM": {
+      "name": "LIE-KAN-SSM",
+      "role": "Block-SO(3) isometric SSM + Bernstein-certified Cubic KAN",
+      "params": 194,
+      "axis_scores": {
+        "ST-Group": 74.22,
+        "AR-Needle": 50.0,
+        "WM-SE3": 100.0,
+        "LOG-Synth": 43.75,
+        "PLAN-Omega": 50.0,
+        "CERT-Bound": 100.0,
+        "RES-Lazarus": 100.0
+      },
+      "composite_xib_v1": 74.0
+    },
+    "OMEGA-ATTN": {
+      "name": "OMEGA-ATTN",
+      "role": "Certified XP v4 SuperPage attention + branch-and-bound planner",
+      "params": 9894,
+      "axis_scores": {
+        "ST-Group": 34.18,
+        "AR-Needle": 98.34,
+        "WM-SE3": 11.23,
+        "LOG-Synth": 43.75,
+        "PLAN-Omega": 99.34,
+        "CERT-Bound": 56.43,
+        "RES-Lazarus": 100.0
+      },
+      "composite_xib_v1": 63.32
+    },
+    "TERNLOG-NET": {
+      "name": "TERNLOG-NET",
+      "role": "Differentiable 8-corner VPTERNLOGD gate DAG (AVX-512 compiled)",
+      "params": 24,
+      "axis_scores": {
+        "ST-Group": 58.34,
+        "AR-Needle": 50.0,
+        "WM-SE3": 11.23,
+        "LOG-Synth": 100.0,
+        "PLAN-Omega": 50.0,
+        "CERT-Bound": 56.43,
+        "RES-Lazarus": 100.0
+      },
+      "composite_xib_v1": 60.86
+    },
+    "XENO-SYNTH": {
+      "name": "XENO-SYNTH",
+      "role": "Unified neuro-symbolic world-model routing all 4 pillars + Lazarus",
+      "params": 218,
+      "axis_scores": {
+        "ST-Group": 99.22,
+        "AR-Needle": 98.34,
+        "WM-SE3": 100.0,
+        "LOG-Synth": 100.0,
+        "PLAN-Omega": 99.34,
+        "CERT-Bound": 100.0,
+        "RES-Lazarus": 100.0
+      },
+      "composite_xib_v1": 99.56
+    }
+  },
+  "total_runtime_sec": 125.09
+}

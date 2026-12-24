@@ -1,13 +1,23 @@
-# `xeno-arch` & `XIB-v1` (XENO Intelligence Benchmark v1)
+# `xeno-arch` & `XIB-v1..v4` (`v1.0.0`)
+
+[![CI](https://github.com/bahira/xeno-arch/actions/workflows/ci.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/ci.yml)
+[![Shift-Left Gate](https://github.com/bahira/xeno-arch/actions/workflows/shift-left.yml/badge.svg)](https://github.com/bahira/xeno-arch/actions/workflows/shift-left.yml)
+[![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Live%20WASM%20Lab-1f6feb?logo=github)](https://bahira.github.io/xeno-arch/)
+[![Lean 4](https://img.shields.io/badge/Lean%204-v4.16.0%203%2F3%20PASS-3fb950.svg)](results/lean4/)
+[![WASM32](https://img.shields.io/badge/WASM32-12%2F12%20zero--import-a78bfa.svg)](https://bahira.github.io/xeno-arch/)
+[![License](https://img.shields.io/badge/license-AGPL--3.0%20%7C%20Commercial-1f6feb.svg)](LICENSE-COMMERCIAL.md)
+
+**[Live WASM Playground](https://bahira.github.io/xeno-arch/)** · **[Release `v1.0.0`](https://github.com/bahira/xeno-arch/releases/tag/v1.0.0)** · **[Commercial License](LICENSE-COMMERCIAL.md)**
 
 Novel silicon-native neuro-symbolic AI architectures and a 7-axis intelligence benchmark suite that directly composes real primitives from the `bahira/*` ecosystem:
 
 - **`xeno-lang`** (`xlc.py`): XL kernels (`kan_cubic_eval_f32`, `ternlog_layer_u32`, `block_so3_rodrigues_f32`) compiled to both native x86-64 AVX-512 and zero-import freestanding `wasm32`.
-- **`Vaektor`**: Float64 `SE(3)` `exp` / `compose` / `log` manifold integrators.
+- **`Vaektor`**: Float64 `SE(3)` `exp` / `compose` / `log` manifold integrators (`AGPL-3.0-only` / Commercial).
 - **`xeno-jepa`**: Block-$SO(3)$ Rodrigues Lie transport (`lie_transport.py`) and exact branch-and-bound rollout pruning (`certified_rollout.py`).
 - **`omega-inference`**: Certified `SuperPage` interval-pruned top-$k$ router (`superpage.py`).
-- **`kernel-forge`**: Exact rational Bernstein-hull interval certificates (`bernstein.py`, `interval.py`).
+- **`kernel-forge`**: Exact rational Bernstein-hull interval certificates (`bernstein.py`, `interval.py`, Lean 4 `v4.16.0` verified).
 - **`xeno-osfs`**: `CRC32C` + GF(2) `xeno_crc32c_heal_4bytes` 4-byte burst recovery (`xeno_crc32c_heal.h`) and lossless BF16 `XBT1` LUT16 tile packing.
+- **`xpv4-quantum-d128`**: Zero-materialization Ising Branch-and-Bound (`O(NQ)` RAM) + Edmundson-Madansky `THERMO_CERTIFIED(ε)` free-energy refinement (`B11`).
 
 ## Architectures
 
@@ -126,9 +136,9 @@ Total runtime: **`7.613 s`** (`33/33` `pytest` PASS in `xeno-arch`, `157/157` in
 | **`HandbookFsm` + Loop** | $E=\infty$ masking (`+50.0` bias) + 3-tier breaker | **`0.0`** disallowed prob, **`100%`** compliance, **`100%`** loops broken, **`0%`** FP, **`-85.5%`** tokens | Unmasked compliance `0.0%` |
 | **Lean 4 Bernstein** | `kernel-forge` (`feat/lean4-bernstein-export` @ `5b2c912`) | `exp_series` + cubic KAN + `xib4_gelu_hull` exported (no `sorry`/`axiom`), SHA-256 tamper rejected | **Verified by Lean 4 `v4.16.0` kernel in CI** ([run `51476383059`](https://github.com/bahira/xeno-arch/actions/runs/51476383059), 3/3 `LEAN4 KERNEL PASS`) |
 
-## XIB-v4: Top 10 Empirically Validated Breakthroughs (`B1–B10`)
+## XIB-v4: Top 11 Empirically Validated Breakthroughs (`B1–B11`)
 
-Every breakthrough ships with AVX-512F native C / XL v1.6, a **zero-import freestanding `wasm32` binary** (`11/11` `.wasm` modules = `172.99 KB` total, `0` imports), falsifiable negative controls, and automated `pytest` verification (**`40/40` PASS** across `xeno-arch`).
+Every breakthrough ships with native C / XL v1.6, a **zero-import freestanding `wasm32` binary** (`12/12` `.wasm` modules = `198.94 KB` total, `0` imports), falsifiable negative controls, and automated `pytest` verification (**`43/43` PASS** across `xeno-arch`, incl. portable `B11` on both `x86_64` and `aarch64`).
 
 | # | Breakthrough | Headline Measured Result | Negative Control / Parity | WASM32 |
 | :--- | :--- | :--- | :--- | ---: |
@@ -142,6 +152,7 @@ Every breakthrough ships with AVX-512F native C / XL v1.6, a **zero-import frees
 | **B8** | **`Procrustes-LoRA-Merge`** | Rank-8 merge (`det(Q)=-1`): **`38.57×`** lower dual MSE vs Naive Avg (`0.01088` vs `0.4197`), **`17.37×`** vs Task-Arith (`0.1890`) | `orth=1.94e-15`, `75.10 µs`, rank-deficient control `orth=3.29e-15` | shared w/ B7 |
 | **B9** | **3-Way `XL v1.6` Pipeline** | 1 source → `562 %zmm` / `5 vpternlogd` / `220 v128` + Lean 4 Bernstein hull (`0 sorry`, `0 axiom`) | `1T==4T` SHA-256 exact, Freivalds `25/25`, native vs WASM max `6.68e-6`, tamper rejected | `5.8 KB` (`0` imp) |
 | **B10** | **`XENO-STACK` E2E** | `T=4096, D=64, 2L`: **`2.663×`** smaller, **`98.46%` `exp()` cut**, `55/64` drafts, **`2/2` live SDCs healed**, **`2.09×` step / `3.88×` effective** | `healed_vs_clean_bf16_max_err = 2.98e-8` (`cos=1.0`); unhealed hits `inf`/`NaN` | composed `.so` |
+| **B11** | **`QUANTUM-THERMO-EBM`** | `NQ=20` (`1.0M` states, `ε=0.01`): **`99.9847%` pruned**, bracket `0.00999`; **`NQ=24` (`16.8M`): `12.47 ms` native / `14.08 ms` WASM, `99.9992%` pruned, bracket `0.04998`** | Native ↔ WASM **`0.0` exact diff**, `ferro`/`zero` degenerate controls exact | `21.8 KB` (`0` imp) |
 
 ## Reproduce
 
@@ -150,11 +161,23 @@ bash build_native_and_wasm.sh
 bash build_vtrain.sh
 bash build_xl_v15.sh
 bash native/build_xib4_xl.sh
-/home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_benchmark
-/home/antigravity/repos/.venv-xl/bin/python -m xib_v1.run_vtrain_bench
-/home/antigravity/repos/.venv-xl/bin/python -m xib_v2.run_xib_v2
-/home/antigravity/repos/.venv-xl/bin/python -m xib_v2.run_xl_v15_bench
-/home/antigravity/repos/.venv-xl/bin/python -m xib_v3.run_xib_v3
-/home/antigravity/repos/.venv-xl/bin/python -m xib_v4.run_xib_v4
-/home/antigravity/repos/.venv-xl/bin/python -m pytest -v tests
+bash native/build_b11_quantum.sh
+python3 -m xib_v1.run_benchmark
+python3 -m xib_v1.run_vtrain_bench
+python3 -m xib_v2.run_xib_v2
+python3 -m xib_v2.run_xl_v15_bench
+python3 -m xib_v3.run_xib_v3
+python3 -m xib_v4.run_xib_v4
+python3 -m xib_v4.b11_quantum_thermo
+python3 tools/build_pages.py
+python3 -m pytest -v tests
 ```
+
+## Dual Licensing (`AGPL-3.0-only` / Commercial)
+
+| Option | Use Case | Terms |
+| :--- | :--- | :--- |
+| **Open Source (`AGPL-3.0-only`)** | Academic research, evaluation, AGPLv3-compatible open-source | Free under full GNU AGPLv3 (incl. §13 network disclosure) — see [`LICENSE`](LICENSE) |
+| **Commercial License** | Closed-source products, proprietary AI/robotics/HPC/optimization engines, SaaS | Express Audit `€99` · Startup `$499/yr` · Growth `$2,490/yr` · Enterprise/Big Tech custom from `$9,900/yr` — see [`LICENSE-COMMERCIAL.md`](LICENSE-COMMERCIAL.md) |
+
+Contact: **`romain@levier-ia.fr`** · Portal: **[ko-fi.com/bahira](https://ko-fi.com/bahira)**

@@ -81,7 +81,7 @@ jobs:
           node -e '
           const fs = require("fs"), path = require("path"), dir = "native";
           const files = fs.readdirSync(dir).filter(f => f.endsWith(".wasm")).sort();
-          if (files.length < 11) throw new Error(`Expected >= 11 wasm files, got ${files.length}`);
+          if (files.length < 12) throw new Error(`Expected >= 12 wasm files, got ${files.length}`);
           let total = 0;
           for (const f of files) {
             const buf = fs.readFileSync(path.join(dir, f));
@@ -92,6 +92,11 @@ jobs:
           }
           console.log(`ALL ${files.length} WASM MODULES ZERO-IMPORT (${total} B)`);
           '
+
+      - name: Rebuild and verify B11 QUANTUM-THERMO-EBM (portable C11 + WASM32)
+        run: |
+          gcc -O3 -shared -fPIC -std=c11 -Wall -Wextra -Werror native/xib4_quantum_thermo.c -o native/libxib4_quantum_thermo.so
+          python -m pytest -v tests/test_b11_quantum_thermo.py
 
       - name: Verify Lean 4 certificates (0 sorry / 0 axiom)
         run: |
@@ -156,3 +161,36 @@ jobs:
           else
             echo "::notice::Runner lacks AVX-512F; skipping native AVX-512 .so pytest execution to avoid SIGILL"
           fi
+
+  arm64-b11:
+    name: ARM64 WASM Audit & B11 Parity
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Toolchain
+        run: |
+          uname -m
+          gcc --version
+          python -m pip install --upgrade pip pytest
+      - name: Verify all >= 12 WASM modules have 0 imports on ARM64
+        run: |
+          node -e '
+          const fs = require("fs"), path = require("path"), dir = "native";
+          const files = fs.readdirSync(dir).filter(f => f.endsWith(".wasm")).sort();
+          if (files.length < 12) throw new Error(`Expected >= 12 wasm files, got ${files.length}`);
+          for (const f of files) {
+            const imps = WebAssembly.Module.imports(new WebAssembly.Module(fs.readFileSync(path.join(dir, f))));
+            if (imps.length !== 0) throw new Error(`${f} has ${imps.length} imports`);
+          }
+          console.log(`ARM64 PASS: ${files.length}/${files.length} WASM modules have 0 imports`);
+          '
+      - name: Rebuild and verify B11 QUANTUM-THERMO-EBM on aarch64
+        run: |
+          gcc -O3 -mcpu=native -shared -fPIC -std=c11 -Wall -Wextra -Werror native/xib4_quantum_thermo.c -o native/libxib4_quantum_thermo.so
+          python -m pytest -v tests/test_b11_quantum_thermo.py

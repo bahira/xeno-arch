@@ -4,8 +4,9 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xeno-arch"
-version = "0.1.0"
-description = "Novel silicon-native neuro-symbolic AI architectures and the 7-axis XENO Intelligence Benchmark v1 (XIB-v1)"
+version = "1.0.0"
+description = "Silicon-native neuro-symbolic AI architectures, XIB-v1..v4 (B1-B11), zero-import WASM32, and Lean 4 verified certificates"
+license = { text = "AGPL-3.0-only" }
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24"]
 
