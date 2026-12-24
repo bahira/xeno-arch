@@ -39,6 +39,8 @@ V2_FLAG_HAS_QKV_BIAS = 2
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CPU_ENGINE_SRC = REPO_ROOT / "native" / "xeno_infer_cpu.c"
+if not CPU_ENGINE_SRC.exists():  # pip-installed wheel: bundled copy
+    CPU_ENGINE_SRC = Path(__file__).resolve().parent / "_native" / "xeno_infer_cpu.c"
 
 
 # ---------- Precomputed tables ----------
@@ -97,6 +99,17 @@ def bf16_to_f32(b: int) -> float:
     return struct.unpack("<f", struct.pack("<I", (b & 0xFFFF) << 16))[0]
 
 
+def _flat(values: Any) -> list:
+    """Flatten arbitrarily nested lists/tuples (stdlib path)."""
+    out: list = []
+    for v in values:
+        if isinstance(v, (list, tuple)):
+            out.extend(_flat(v))
+        else:
+            out.append(v)
+    return out
+
+
 def pack_f32_to_bf16_bytes(values: Any) -> bytes:
     """Pack iterable/ndarray of floats into little-endian BF16 bytes (round-to-nearest-even)."""
     if _np is not None and isinstance(values, _np.ndarray):
@@ -106,6 +119,7 @@ def pack_f32_to_bf16_bytes(values: Any) -> bytes:
         rounded = (u + _np.uint32(0x7FFF) + ((u >> _np.uint32(16)) & _np.uint32(1))) >> _np.uint32(16)
         bf = _np.where(is_nan_inf, u >> _np.uint32(16), rounded).astype("<u2")
         return bf.tobytes()
+    values = _flat(values)
     out = bytearray(len(values) * 2)
     idx = 0
     pack_u16 = struct.Struct("<H").pack_into
@@ -118,6 +132,7 @@ def pack_f32_to_bf16_bytes(values: Any) -> bytes:
 def pack_f32_bytes(values: Any) -> bytes:
     if _np is not None and isinstance(values, _np.ndarray):
         return _np.asarray(values, dtype="<f4").ravel().tobytes()
+    values = _flat(values)
     return struct.pack(f"<{len(values)}f", *[float(v) for v in values])
 
 

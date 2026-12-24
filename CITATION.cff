@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: "xeno-arch: verifiable 1.6-bit .xeno runtime"
+message: "If you use this software, please cite it."
+type: software
+authors:
+  - alias: bahira
+version: 2.1.0
+license: AGPL-3.0-only
+repository-code: "https://github.com/bahira/xeno-arch"

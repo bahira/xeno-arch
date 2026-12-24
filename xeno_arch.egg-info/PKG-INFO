@@ -1,0 +1,21 @@
+Metadata-Version: 2.4
+Name: xeno-arch
+Version: 2.1.0
+Summary: Silicon-native neuro-symbolic AI architectures, verifiable .xeno v1/v2 CUDA & C11 inference engine, XENO-BUCKET-IEEE, WASM32, and Lean 4 certificates
+License: AGPL-3.0-only
+Requires-Python: >=3.10
+License-File: LICENSE
+License-File: LICENSE-COMMERCIAL.md
+Provides-Extra: numpy
+Requires-Dist: numpy>=1.24; extra == "numpy"
+Provides-Extra: serve
+Requires-Dist: fastapi>=0.110; extra == "serve"
+Requires-Dist: uvicorn>=0.27; extra == "serve"
+Provides-Extra: hf
+Requires-Dist: huggingface_hub>=0.24; extra == "hf"
+Provides-Extra: dev
+Requires-Dist: pytest>=7.0; extra == "dev"
+Requires-Dist: fastapi>=0.110; extra == "dev"
+Requires-Dist: uvicorn>=0.27; extra == "dev"
+Requires-Dist: httpx>=0.27; extra == "dev"
+Dynamic: license-file

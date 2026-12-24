@@ -19,13 +19,20 @@ jobs:
         with:
           python-version: "3.12"
       - name: Build portable C11 engine (-Werror)
-        run: gcc -O3 -std=c11 -Wall -Wextra -Werror native/xeno_infer_cpu.c -o /tmp/xeno_infer_cpu -lm
+        run: cmp native/xeno_infer_cpu.c xeno_arch/_native/xeno_infer_cpu.c && gcc -O3 -std=c11 -Wall -Wextra -Werror native/xeno_infer_cpu.c -o /tmp/xeno_infer_cpu -lm
       - name: Engine selftest (Kulisch + F61 + tamper)
         run: /tmp/xeno_infer_cpu --selftest
       - name: Install
         run: pip install -e . pytest fastapi uvicorn httpx numpy
       - name: Pytest
         run: python -m pytest -q tests/test_xeno_cpu_runtime.py tests/test_xeno_v2_hf2xeno.py tests/test_xeno_server_and_cert.py tests/test_plato_donor_bridge.py
+      - name: Clean-venv install smoke (stdlib only)
+        run: |
+          python -m venv /tmp/cv && /tmp/cv/bin/pip install -q .
+          cd /tmp && /tmp/cv/bin/xeno selftest
+          /tmp/cv/bin/xeno train --text "hello xeno hello xeno " --out /tmp/q.xeno --steps 20
+          /tmp/cv/bin/xeno verify /tmp/q.xeno
+          /tmp/cv/bin/xeno run /tmp/q.xeno --prompt "he" --steps 4
       - name: Benchmark harness
         run: python tools/bench_vs_external.py --steps 8 --out /tmp/bench.json
       - uses: actions/upload-artifact@v4

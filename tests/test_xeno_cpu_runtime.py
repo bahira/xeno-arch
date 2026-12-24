@@ -70,3 +70,7 @@ def test_v1_roundtrip(engine, tmp_path):
                             [layer], [1.0] * d, [0.0] * d)
     out = xf.run_cpu_inference(tmp_path / "v1.xeno", [1, 2], steps=3, mode="exact-bucket", bin_path=engine)
     assert out["exact_bucket"]["det_bit_diffs"] == 0 and info
+
+
+def test_bundled_engine_source_in_sync():
+    assert (ROOT / "native/xeno_infer_cpu.c").read_bytes() == (ROOT / "xeno_arch/_native/xeno_infer_cpu.c").read_bytes()

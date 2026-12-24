@@ -80,3 +80,8 @@ def test_pack_parity_v2():
     sc, pk = xf.pack_b243_v2_matrix(m, rows, cols)
     assert len(sc) == rows * 4
     assert len(pk) == rows * xf.bpr_v2(cols)
+
+
+def test_stdlib_packers_accept_nested_lists():
+    m = [[0.5, -0.25], [1.0, 2.0]]
+    assert len(xf.pack_f32_bytes(m)) == 16 and len(xf.pack_f32_to_bf16_bytes(m)) == 8

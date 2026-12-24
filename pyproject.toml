@@ -25,3 +25,6 @@ addopts = "-q"
 
 [tool.setuptools]
 packages = ["xeno_arch"]
+
+[tool.setuptools.package-data]
+xeno_arch = ["_native/*.c"]
