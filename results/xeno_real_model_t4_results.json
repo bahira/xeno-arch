@@ -3,26 +3,26 @@
   "arch": "sm_75",
   "amp_dtype": "torch.float16",
   "nvcc": "Build cuda_13.0.r13.0/compiler.36424714_0",
-  "xeno_arch_sha": "1ba8f42",
+  "xeno_arch_sha": "4290dec",
   "torch": "2.14.1+cu130",
   "cuda_formats": {
     "status": "PASS",
     "ptxas": [
       "ptxas info    : Compiling entry function '_Z21k_xeno_b243_dp4a_gemvPfPKjPKfPKifii' for 'sm_75'",
       "ptxas info    : Used 45 registers, used 1 barriers, 1280 bytes smem, 396 bytes cmem[0]",
-      "ptxas info    : Compiling entry function '_Z16k_xeno_fp4x_gemvPfPK5uint4PKtPKiS4_PKfS8_iii' for 'sm_75'",
-      "ptxas info    : Used 63 registers, used 1 barriers, 64 bytes smem, 420 bytes cmem[0], 8 bytes cmem[2]",
+      "ptxas info    : Compiling entry function '_Z16k_xeno_fp4x_gemvPfPKjPKtPKiS3_PKfS7_iii' for 'sm_75'",
+      "ptxas info    : Used 58 registers, used 0 barriers, 420 bytes cmem[0]",
       "ptxas info    : Compiling entry function '_Z11k_bf16_gemvPfPKtPKfii' for 'sm_75'",
       "ptxas info    : Used 37 registers, used 0 barriers, 384 bytes cmem[0]"
     ],
-    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.158ms (254.8 GB/s)\n  pure-FP4  (4.50 bpp): 0.322ms (0.49x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.325ms (123.5 eff-GB/s, 0.48x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.100ms (40.3 raw-GB/s, 402.7 eff-GB/s, 1.58x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.526ms (263.0 GB/s)\n  pure-FP4  (4.50 bpp): 1.732ms (0.30x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 1.285ms (107.7 eff-GB/s, 0.41x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.189ms (73.3 raw-GB/s, 732.7 eff-GB/s, 2.79x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
+    "stdout": "=== XENO Unified Fast Formats CUDA (FP4X Fused CSR + B243-DP4A) ===\nGPU: Tesla T4 | sm_75 | SMs=40 | mem=14.6 GiB\n[PASS] XENO-B243 243/243 canonical plane-major codes verified bit-exact\n[PASS] E2M1 pure-register decode 16/16 codes verified bit-exact\n[SHAPE 4480x4480] BF16=0.160ms (250.8 GB/s)\n  pure-FP4  (4.50 bpp): 0.147ms (1.09x BF16) | cos=0.997242\n  XENO-FP4X (4.64 bpp, nnz=60222 0.300%): 0.150ms (267.2 eff-GB/s, 1.07x BF16) | cos=0.999707\n  B243-DP4A (1.60 bpp): 0.156ms (25.7 raw-GB/s, 257.4 eff-GB/s, 1.03x BF16) | cos=0.999992\n[SHAPE 8320x8320] BF16=0.527ms (262.7 GB/s)\n  pure-FP4  (4.50 bpp): 0.474ms (1.11x BF16) | cos=0.997273\n  XENO-FP4X (4.64 bpp, nnz=207925 0.300%): 0.480ms (288.5 eff-GB/s, 1.10x BF16) | cos=0.999699\n  B243-DP4A (1.60 bpp): 0.460ms (30.1 raw-GB/s, 301.0 eff-GB/s, 1.15x BF16) | cos=0.999992\nXENO-FAST-FORMATS-CUDA: ALL CHECKS PASS\n"
   },
   "track1_qwen15b": {
     "model": "Qwen/Qwen2.5-1.5B-Instruct",
     "eval_source": "builtin_fallback",
     "eval_tokens": 6656,
     "fp16_ppl": 3.2897,
-    "fp16_tok_s": 22.04,
+    "fp16_tok_s": 26.17,
     "fp16_gen": " Memory bandwidth is the rate at which data can be transferred between a computer's CPU and its RAM. In the context of large language models (LLMs), this means that the speed at which information can ",
     "xbt1_ratio": 0.7506,
     "xbt1_bpp": 12.01,
@@ -47,8 +47,15 @@
       "n_pages": 4748,
       "page_size": 32
     },
+    "s3_lmhead_angular": {
+      "exact_hits": 16,
+      "n_queries": 16,
+      "pruned_pct": 0.33698399326032014,
+      "n_pages": 4748,
+      "page_size": 32
+    },
     "b6_freivalds_tag": "1c3cdb5a31b07440",
-    "b6_tamper_rejected": false
+    "b6_tamper_rejected": true
   },
   "track2_xeno_mini": {
     "dataset": "TinyStories (6000 stories)",
@@ -58,39 +65,39 @@
       "params_backbone": 13107200,
       "steps": 400,
       "tokens": 1638400,
-      "train_s": 60.13,
-      "train_tok_s": 27245.4,
-      "peak_vram_mb": 3315.8,
-      "final_val_loss": 5.3381,
-      "final_val_ppl": 208.12,
+      "train_s": 58.86,
+      "train_tok_s": 27834.3,
+      "peak_vram_mb": 3315.7,
+      "final_val_loss": 3.3121,
+      "final_val_ppl": 27.44,
       "curve": [
         {
           "step": 1,
-          "train_loss": 422.3416,
-          "val_loss": 360.5722
+          "train_loss": 10.9664,
+          "val_loss": 10.3407
         },
         {
           "step": 100,
-          "train_loss": 17.9943,
-          "val_loss": 17.7311
+          "train_loss": 4.4047,
+          "val_loss": 4.1969
         },
         {
           "step": 200,
-          "train_loss": 8.9227,
-          "val_loss": 8.2476
+          "train_loss": 3.9729,
+          "val_loss": 3.7964
         },
         {
           "step": 300,
-          "train_loss": 6.7074,
-          "val_loss": 6.068
+          "train_loss": 3.537,
+          "val_loss": 3.4736
         },
         {
           "step": 400,
-          "train_loss": 5.2241,
-          "val_loss": 5.3381
+          "train_loss": 3.3891,
+          "val_loss": 3.3121
         }
       ],
-      "sample": "Once upon a time, a little robot. She was a little girl. She was a little girl. She had a little girl. She was a little girl. She was a little girl. She was a little girl. She had a"
+      "sample": "Once upon a time, a little robot. It was a little girl named Lily. She loved to play with her toys. One day, Lily's mommy said, \"I want to play with me, Lily, Lily, Lily's"
     },
     "xeno_native": {
       "mode": "xeno",
@@ -98,39 +105,39 @@
       "params_backbone": 13107200,
       "steps": 400,
       "tokens": 1638400,
-      "train_s": 69.72,
-      "train_tok_s": 23498.7,
-      "peak_vram_mb": 3601.9,
-      "final_val_loss": 5.5501,
-      "final_val_ppl": 257.26,
+      "train_s": 69.05,
+      "train_tok_s": 23727.7,
+      "peak_vram_mb": 3602.9,
+      "final_val_loss": 3.2185,
+      "final_val_ppl": 24.99,
       "curve": [
         {
           "step": 1,
-          "train_loss": 437.2435,
-          "val_loss": 425.008
+          "train_loss": 10.9119,
+          "val_loss": 10.4959
         },
         {
           "step": 100,
-          "train_loss": 17.4068,
-          "val_loss": 16.5594
+          "train_loss": 4.2587,
+          "val_loss": 4.0426
         },
         {
           "step": 200,
-          "train_loss": 8.0409,
-          "val_loss": 7.8396
+          "train_loss": 3.8492,
+          "val_loss": 3.6502
         },
         {
           "step": 300,
-          "train_loss": 6.6256,
-          "val_loss": 6.198
+          "train_loss": 3.4365,
+          "val_loss": 3.3645
         },
         {
           "step": 400,
-          "train_loss": 5.5179,
-          "val_loss": 5.5501
+          "train_loss": 3.298,
+          "val_loss": 3.2185
         }
       ],
-      "sample": "Once upon a time, a little robot.                                       "
+      "sample": "Once upon a time, a little robot. The little girl was very sad. She was very sad.  The little girl was very sad. She wanted to help her mom. She wanted to help her. She said, \"I"
     },
     "b243_export_check": {
       "shape": [

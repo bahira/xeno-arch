@@ -181,8 +181,9 @@ Zero-dependency CUDA C++17 suites targeting NVIDIA DGX Spark (`GB10 sm_121`, Gra
 - **`native/xib4_dgx_spark_suite.cu`** — 4-kernel suite: `[A]` `B2 PHOTON-TROPICAL-FLASHATTN` (ball-bound pruning `>95%`, `L_inf < 1e-4`, `T=16384/65536`), `[B]` `TERNLOG-NET` (inline PTX `lop3.b32` `0xE8`/`0x96`/`0x6E` + C fallback, `16M` words, bit-exact parity), `[C]` `B6 XENO-PROOF-GPU` (deterministic tree GEMV `b1==b64` + Freivalds `F_{2^61-1}` tamper reject), `[D]` `NVFP4 + XBT1 Outlier Split` (`4096×4096`, `cos > 0.995` vs pure FP4 control).
 - **`native/run_all_dgx_spark.sh`** — master one-shot runner invoking all **10** DGX Spark CUDA suites across the portfolio.
 - **`native/xeno_fast_formats_cuda.cu`** — unified GPU format benchmark comparing `BF16` (`16 bpp`), `pure-FP4` (`4.5 bpp`), **`XENO-FP4X`** (`4.6 bpp`, single-pass per-32 E2M1 + inline row-CSR outliers, zero `atomicAdd`), and **`XENO-B243-DP4A`** (`1.60 bpp`, 5-plane `640`-weight warp-interleaved super-groups + INT8 `__dp4a`).
+- **`native/xeno_infer_engine.cu`** — standalone zero-PyTorch `.xeno` v1 CUDA C++17 inference engine (`64B` header with `B4 CRC32C` + `B6 Freivalds61`, `B243-DP4A` `1.60 bpp` backbone, `B9` Lean 4 quintic GELU, KV-cache causal attention, exact BF16 tied LM head, GPU argmax, `--selftest` and `<model.xeno> --tokens ... --steps N`).
 - **`notebooks/T4_Portfolio_GPU_Suite.ipynb`** — Google Colab Tesla T4 (`sm_75`) verification notebook covering all **10** repos / **12** CUDA checks in one run: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/T4_Portfolio_GPU_Suite.ipynb)
-- **`notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb`** — Real-model validation notebook: Benchmark 0 (`XENO-FP4X` + `XENO-B243-DP4A`), **Track 1** (`Qwen2.5-1.5B-Instruct` WikiText-2 PPL + generation + `XBT1`/`FP4X`/`OMEGA-LMHEAD`/`B6`), and **Track 2** (`XENO-Mini` from-scratch `B243` 1.58-bit STE QAT + `B9` Lean4 training vs BF16 + canonical `.b243` export): [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb)
+- **`notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb`** — Real-model validation notebook: Benchmark 0 (`XENO-FP4X` + `XENO-B243-DP4A`), **Track 1** (`Qwen2.5-1.5B-Instruct` WikiText-2 PPL + generation + `XBT1`/`FP4X`/`OMEGA-LMHEAD`/`B6`), **Track 2** (`XENO-Mini` from-scratch `B243` 1.58-bit STE QAT + `B9` Lean4 training vs FP16/BF16 + canonical `.b243` export), and **Track 3** (export real trained `XENO-Mini` to `.xeno` v1 + standalone zero-PyTorch CUDA generation via `xeno_infer_engine.cu`): [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb)
 
 ```bash
 git pull && bash native/dgx_spark_bench.sh
@@ -190,7 +191,7 @@ git pull && bash native/dgx_spark_bench.sh
 bash native/run_all_dgx_spark.sh
 ```
 
-CI compiles both `.cu` files with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_75` (T4), `sm_80`, `sm_90`, and forward-compatible PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
+CI compiles all **4** `.cu` files with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_75` (T4), `sm_80`, `sm_90`, and forward-compatible PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
 
 ### Verified Tesla T4 (`sm_75`, CUDA `13.0`, Driver `580.82.07`) Benchmark Results (`11/11` post-opt run; `xeno-jepa` `mask16` fix pushed)
 
@@ -213,18 +214,19 @@ Raw artifact: [`results/t4_portfolio_results.json`](results/t4_portfolio_results
 | `xeno-lang` `t4_gpu_verify` + `reduce2pass` | `0.0115 ms` / `1.015 ms` (`67M`) | `vec_silu_big`: **`53.51×`** vs CPU · `reduce2pass`: **`85.46×`** (**`264.6 GB/s`**) |
 | `xeno-jepa` `MPPI` (`mask16` fix) | `10.944 ms` (`91 Hz`) | **`1.39×`** (`22.82%` pruned, `drift=1.01e-6`; `pruned ? 1e30f : cost` fix pushed `e7bf726`) |
 
-### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` + `B243-DP4A`)
+### Verified Real-Model T4 Results (`Qwen2.5-1.5B-Instruct` + `XENO-Mini` + `XENO-FP4X` + `B243-DP4A`)
 
-Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `torch 2.14.1`).
+Raw artifact: [`results/xeno_real_model_t4_results.json`](results/xeno_real_model_t4_results.json) (Tesla T4 `sm_75`, CUDA `13.0`, `torch 2.14.1+cu130`, `xeno-arch@4290dec`).
 
 | Benchmark / Track | Format / Mode | Measured Metric |
 | :--- | :--- | :--- |
-| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`) | **`0.189 ms`** · **`732.7 eff-GB/s`** (**`2.79×`** BF16 `263.0 GB/s`) · `cos=0.999992` |
-| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`) | **`0.100 ms`** · **`402.7 eff-GB/s`** (**`1.58×`** BF16 `254.8 GB/s`) · `cos=0.999992` |
-| **Bench 0** `8320×8320` (pre register-only E2M1) | `XENO-FP4X` (`4.64 bpp`) vs `pure-FP4` | `cos=0.999699` vs `0.997273` (`1.285 ms` → upgraded to pure-reg `0B smem`) |
-| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | **`XBT1` lossless** | **`ratio=0.7506` (`12.01 bpp`)**, **`0.025%` exceptions**, `dPPL=0.000` |
-| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.2897` / `3.4505` / **`3.4227`** (`4.642 bpp`, coherent generation) |
-| **Track 2** `XENO-Mini 45M` (`TinyStories 6000`, `400` steps) | Baseline vs **`B243` STE + `B9` Lean4** | `val_ppl=208.12` (`27.2K tok/s`) vs **`257.26`** (`23.5K tok/s`, pre `std=0.02` init) |
+| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-FP4X`** (`4.64 bpp`, pure-reg `58r`/`0B smem`) | **`0.480 ms`** · **`288.5 eff-GB/s`** (**`1.10×`** BF16 `0.527 ms` / `262.7 GB/s`, **`2.68×`** vs pre-opt `1.285 ms`) · **`cos=0.999699`** (vs pure-FP4 `0.997273`) |
+| **Bench 0** `8320×8320` (`xeno_fast_formats_cuda.cu`) | **`XENO-B243-DP4A`** (`1.60 bpp`, `45r`/`1280B smem`) | **`0.460 ms`** · **`301.0 eff-GB/s`** (**`1.15×`** BF16) · **`cos=0.999992`** *(peak prior run: `0.189 ms` / `732.7 eff-GB/s` / `2.79×`)* |
+| **Bench 0** `4480×4480` (`xeno_fast_formats_cuda.cu`) | `XENO-FP4X` / `XENO-B243-DP4A` vs `BF16` (`0.160 ms`) | **`0.150 ms` (`1.07×`, `267.2 eff-GB/s`, `cos=0.999707`)** / **`0.156 ms` (`1.03×`, `257.4 eff-GB/s`, `cos=0.999992`)** |
+| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok, `builtin_fallback`) | **`XBT1` lossless** + **`B6` Freivalds61** | **`ratio=0.7506` (`12.01 bpp`)**, **`0.025%` exceptions**, `dPPL=0.000` · **`B6 tag=1c3cdb5a31b07440` (`tamper_rejected=true`)** |
+| **Track 1** `Qwen2.5-1.5B-Instruct` (`6,656` tok) | `FP16` / `Pure-FP4` / **`XENO-FP4X`** | PPL `3.2897` (`26.17 tok/s`) / `3.4505` (`4.50 bpp`) / **`3.4227`** (`4.642 bpp`, coherent generation) |
+| **Track 1** `S3 OMEGA-LMHEAD` (`151936×1536`, `16/16` exact) | `raw` / `norm-sorted` / `angular-K512` | `0.17%` / **`1.45%`** / `0.34%` pruned (`4,748` pages of `32`) |
+| **Track 2** `XENO-Mini 45M` (`13.1M` B243, `TinyStories 6000`, `400` steps = `1.64M` tok) | Baseline (`FP16+GELU`) vs **`XENO-Native` (`B243` STE + `B9` Lean4)** | **`XENO-Native` `val_loss=3.2185` (`PPL=24.99`) beats `FP16` `3.3121` (`PPL=27.44`) by `-2.45 PPL` (`-8.9%`)** at steps `100/200/300/400` (`23,728` vs `27,834 tok/s`, `3603` vs `3316 MB`) |
 | **Track 2** Real `.b243` export (`1280×640`) | **`XENO-B243`** canonical v2 | `1,638,400 B` → **`163,840 B`** (**`10.0×`**, `1.60 bpp`, **`trit_mismatches=0`**) |
 
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)

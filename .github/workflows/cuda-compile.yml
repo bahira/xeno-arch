@@ -6,6 +6,7 @@ on:
       - 'native/b12_boltzmann_cuda.cu'
       - 'native/xib4_dgx_spark_suite.cu'
       - 'native/xeno_fast_formats_cuda.cu'
+      - 'native/xeno_infer_engine.cu'
       - 'native/dgx_spark_bench.sh'
       - 'native/run_all_dgx_spark.sh'
       - 'notebooks/T4_Portfolio_GPU_Suite.ipynb'
@@ -16,6 +17,7 @@ on:
       - 'native/b12_boltzmann_cuda.cu'
       - 'native/xib4_dgx_spark_suite.cu'
       - 'native/xeno_fast_formats_cuda.cu'
+      - 'native/xeno_infer_engine.cu'
       - 'native/dgx_spark_bench.sh'
       - 'native/run_all_dgx_spark.sh'
       - 'notebooks/T4_Portfolio_GPU_Suite.ipynb'
@@ -59,32 +61,16 @@ jobs:
           docker run --rm -v "$PWD:/w" -w /w nvidia/cuda:12.4.0-devel-ubuntu22.04 bash -c "
             set -e
             nvcc --version
-            echo '=== b12_boltzmann_cuda.cu ==='
-            nvcc -O3 -std=c++17 \
-              -gencode arch=compute_75,code=sm_75 \
-              -gencode arch=compute_80,code=sm_80 \
-              -gencode arch=compute_90,code=sm_90 \
-              -gencode arch=compute_90,code=compute_90 \
-              --ptxas-options=-v \
-              -Xcompiler -Wall,-Wextra \
-              native/b12_boltzmann_cuda.cu -o /tmp/b12_boltzmann_cuda
-            echo '=== xib4_dgx_spark_suite.cu ==='
-            nvcc -O3 -std=c++17 \
-              -gencode arch=compute_75,code=sm_75 \
-              -gencode arch=compute_80,code=sm_80 \
-              -gencode arch=compute_90,code=sm_90 \
-              -gencode arch=compute_90,code=compute_90 \
-              --ptxas-options=-v \
-              -Xcompiler -Wall,-Wextra \
-              native/xib4_dgx_spark_suite.cu -o /tmp/xib4_dgx_spark_suite
-            echo '=== xeno_fast_formats_cuda.cu ==='
-            nvcc -O3 -std=c++17 \
-              -gencode arch=compute_75,code=sm_75 \
-              -gencode arch=compute_80,code=sm_80 \
-              -gencode arch=compute_90,code=sm_90 \
-              -gencode arch=compute_90,code=compute_90 \
-              --ptxas-options=-v \
-              -Xcompiler -Wall,-Wextra \
-              native/xeno_fast_formats_cuda.cu -o /tmp/xeno_fast_formats_cuda
-            ls -lh /tmp/b12_boltzmann_cuda /tmp/xib4_dgx_spark_suite /tmp/xeno_fast_formats_cuda
+            for src in b12_boltzmann_cuda.cu xib4_dgx_spark_suite.cu xeno_fast_formats_cuda.cu xeno_infer_engine.cu; do
+              echo \"=== \$src ===\"
+              nvcc -O3 -std=c++17 \
+                -gencode arch=compute_75,code=sm_75 \
+                -gencode arch=compute_80,code=sm_80 \
+                -gencode arch=compute_90,code=sm_90 \
+                -gencode arch=compute_90,code=compute_90 \
+                --ptxas-options=-v \
+                -Xcompiler -Wall,-Wextra \
+                native/\$src -o /tmp/\${src%.cu}
+            done
+            ls -lh /tmp/b12_boltzmann_cuda /tmp/xib4_dgx_spark_suite /tmp/xeno_fast_formats_cuda /tmp/xeno_infer_engine
           "
