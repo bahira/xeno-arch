@@ -12,13 +12,20 @@ else
 fi
 nvcc --version | head -n4
 
-BIN="/tmp/b12_boltzmann_cuda"
-if nvcc -O3 -std=c++17 -arch=native -Xcompiler -Wall,-Wextra b12_boltzmann_cuda.cu -o "$BIN" 2>/dev/null; then
-    echo "Compiled with -arch=native"
-elif [ -n "$CC" ] && nvcc -O3 -std=c++17 -arch="sm_${CC}" -Xcompiler -Wall,-Wextra b12_boltzmann_cuda.cu -o "$BIN" 2>/dev/null; then
-    echo "Compiled with -arch=sm_${CC}"
-else
-    echo "Fallback: compiling with PTX compute_90 forward-compat"
-    nvcc -O3 -std=c++17 -gencode arch=compute_90,code=compute_90 -Xcompiler -Wall,-Wextra b12_boltzmann_cuda.cu -o "$BIN"
-fi
-"$BIN"
+compile_and_run() {
+    local src="$1"
+    local bin="/tmp/${src%.cu}"
+    echo "--- Building & running $src ---"
+    if nvcc -O3 -std=c++17 -arch=native -Xcompiler -Wall,-Wextra "$src" -o "$bin" 2>/dev/null; then
+        echo "Compiled $src with -arch=native"
+    elif [ -n "$CC" ] && nvcc -O3 -std=c++17 -arch="sm_${CC}" -Xcompiler -Wall,-Wextra "$src" -o "$bin" 2>/dev/null; then
+        echo "Compiled $src with -arch=sm_${CC}"
+    else
+        echo "Fallback: compiling $src with PTX compute_90 forward-compat"
+        nvcc -O3 -std=c++17 -gencode arch=compute_90,code=compute_90 -Xcompiler -Wall,-Wextra "$src" -o "$bin"
+    fi
+    "$bin"
+}
+
+compile_and_run b12_boltzmann_cuda.cu
+compile_and_run xib4_dgx_spark_suite.cu

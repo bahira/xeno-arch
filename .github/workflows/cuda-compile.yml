@@ -4,12 +4,16 @@ on:
   push:
     paths:
       - 'native/b12_boltzmann_cuda.cu'
+      - 'native/xib4_dgx_spark_suite.cu'
       - 'native/dgx_spark_bench.sh'
+      - 'native/run_all_dgx_spark.sh'
       - '.github/workflows/cuda-compile.yml'
   pull_request:
     paths:
       - 'native/b12_boltzmann_cuda.cu'
+      - 'native/xib4_dgx_spark_suite.cu'
       - 'native/dgx_spark_bench.sh'
+      - 'native/run_all_dgx_spark.sh'
       - '.github/workflows/cuda-compile.yml'
   workflow_dispatch:
 
@@ -23,11 +27,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Compile b12_boltzmann_cuda.cu with nvcc (sm_80 / sm_90 / PTX compute_90)
+      - name: Compile b12_boltzmann_cuda.cu and xib4_dgx_spark_suite.cu with nvcc (sm_80 / sm_90 / PTX compute_90)
         run: |
           docker run --rm -v "$PWD:/w" -w /w nvidia/cuda:12.4.0-devel-ubuntu22.04 bash -c "
             set -e
             nvcc --version
+            echo '=== b12_boltzmann_cuda.cu ==='
             nvcc -O3 -std=c++17 \
               -gencode arch=compute_80,code=sm_80 \
               -gencode arch=compute_90,code=sm_90 \
@@ -35,5 +40,13 @@ jobs:
               --ptxas-options=-v \
               -Xcompiler -Wall,-Wextra \
               native/b12_boltzmann_cuda.cu -o /tmp/b12_boltzmann_cuda
-            ls -lh /tmp/b12_boltzmann_cuda
+            echo '=== xib4_dgx_spark_suite.cu ==='
+            nvcc -O3 -std=c++17 \
+              -gencode arch=compute_80,code=sm_80 \
+              -gencode arch=compute_90,code=sm_90 \
+              -gencode arch=compute_90,code=compute_90 \
+              --ptxas-options=-v \
+              -Xcompiler -Wall,-Wextra \
+              native/xib4_dgx_spark_suite.cu -o /tmp/xib4_dgx_spark_suite
+            ls -lh /tmp/b12_boltzmann_cuda /tmp/xib4_dgx_spark_suite
           "

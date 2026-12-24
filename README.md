@@ -174,15 +174,20 @@ python3 tools/build_pages.py
 python3 -m pytest -v tests
 ```
 
-## DGX Spark CUDA (`B12 OMEGA-BOLTZMANN` on `GB10 sm_121`)
+## DGX Spark CUDA (`B12` + `XIB4` Suite + Master Runner on `GB10 sm_121`)
 
-Zero-dependency CUDA C++17 exact zero-MCMC sampler (`native/b12_boltzmann_cuda.cu`): builds the exact `B11`/`B12` monotonic telescoping partition in coherent unified memory (`cudaMallocManaged`), broadcasts `QtCtx` via `__constant__` memory, and launches **`1,048,576` independent exact Boltzmann draws** (`TVD = 0.0`, zero burn-in, self-verifies `NQ=12` exact TVD + benchmarks `NQ=20` and `NQ=24`):
+Zero-dependency CUDA C++17 suites targeting NVIDIA DGX Spark (`GB10 sm_121`, Grace ARM64 coherent unified memory):
+- **`native/b12_boltzmann_cuda.cu`** — `B12 OMEGA-BOLTZMANN` exact zero-MCMC sampler (`1,048,576` draws, `TVD = 0.0`, `NQ=12/20/24`).
+- **`native/xib4_dgx_spark_suite.cu`** — 4-kernel suite: `[A]` `B2 PHOTON-TROPICAL-FLASHATTN` (ball-bound pruning `>95%`, `L_inf < 1e-4`, `T=16384/65536`), `[B]` `TERNLOG-NET` (inline PTX `lop3.b32` `0xE8`/`0x96`/`0x6E` + C fallback, `16M` words, bit-exact parity), `[C]` `B6 XENO-PROOF-GPU` (deterministic tree GEMV `b1==b64` + Freivalds `F_{2^61-1}` tamper reject), `[D]` `NVFP4 + XBT1 Outlier Split` (`4096×4096`, `cos > 0.995` vs pure FP4 control).
+- **`native/run_all_dgx_spark.sh`** — master one-shot runner invoking all **10** DGX Spark CUDA suites across the portfolio.
 
 ```bash
 git pull && bash native/dgx_spark_bench.sh
+# Run all 10 portfolio DGX Spark CUDA suites:
+bash native/run_all_dgx_spark.sh
 ```
 
-CI compiles with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_80`, `sm_90`, and forward-compatible PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
+CI compiles both `.cu` files with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_80`, `sm_90`, and forward-compatible PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
 
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 
