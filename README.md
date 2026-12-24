@@ -180,6 +180,7 @@ Zero-dependency CUDA C++17 suites targeting NVIDIA DGX Spark (`GB10 sm_121`, Gra
 - **`native/b12_boltzmann_cuda.cu`** — `B12 OMEGA-BOLTZMANN` exact zero-MCMC sampler (`1,048,576` draws, `TVD = 0.0`, `NQ=12/20/24`).
 - **`native/xib4_dgx_spark_suite.cu`** — 4-kernel suite: `[A]` `B2 PHOTON-TROPICAL-FLASHATTN` (ball-bound pruning `>95%`, `L_inf < 1e-4`, `T=16384/65536`), `[B]` `TERNLOG-NET` (inline PTX `lop3.b32` `0xE8`/`0x96`/`0x6E` + C fallback, `16M` words, bit-exact parity), `[C]` `B6 XENO-PROOF-GPU` (deterministic tree GEMV `b1==b64` + Freivalds `F_{2^61-1}` tamper reject), `[D]` `NVFP4 + XBT1 Outlier Split` (`4096×4096`, `cos > 0.995` vs pure FP4 control).
 - **`native/run_all_dgx_spark.sh`** — master one-shot runner invoking all **10** DGX Spark CUDA suites across the portfolio.
+- **`notebooks/T4_Portfolio_GPU_Suite.ipynb`** — Google Colab Tesla T4 (`sm_75`) verification notebook covering all **10** repos / **12** CUDA checks in one run: [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/T4_Portfolio_GPU_Suite.ipynb)
 
 ```bash
 git pull && bash native/dgx_spark_bench.sh
@@ -187,7 +188,7 @@ git pull && bash native/dgx_spark_bench.sh
 bash native/run_all_dgx_spark.sh
 ```
 
-CI compiles both `.cu` files with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_80`, `sm_90`, and forward-compatible PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
+CI compiles both `.cu` files with real `nvcc` (`nvidia/cuda:12.4.0-devel-ubuntu22.04`) across `sm_75` (T4), `sm_80`, `sm_90`, and forward-compatible PTX `compute_90` (`.github/workflows/cuda-compile.yml`).
 
 ## Dual Licensing (`AGPL-3.0-only` / Commercial)
 
