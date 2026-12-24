@@ -53,7 +53,7 @@ Measured on Intel Xeon 4-core (AVX-512F), `numpy 2.5.5`, `clang 18.1.3`, `node v
 - **`RES-Lazarus` baseline saturation:** Because the baseline `StdTransformer` reached only `12.78%` ID on `S_3`, random 4-byte bursts did not produce `NaN/Inf` or drop accuracy meaningfully below chance (`100.0%` clamped retention on both sides). Real value is bit-exact `memcmp == 0` storage recovery (`32/32`).
 - **`XBT1` header overhead:** Packing tiny `XENO-SYNTH` tensors individually adds `36 B/tensor` (`579 B` vs `388 B` BF16); concatenating into one super-tile resolves this (`327 B`).
 - **Inductive bias:** `XENO-SYNTH` achieves `99.56` by routing each task class to its domain-matched primitive (`LIE-KAN-SSM`, `TERNLOG-NET`, `OMEGA-ATTN`, `Vaektor`). Each specialist alone scores only `58–74`.
-- **Licensing:** `Vaektor` remains `UNLICENSED – all rights reserved`.
+- **Licensing:** `Vaektor` is dual-licensed (`AGPL-3.0-only` for open-source / Commercial License for closed-source & enterprise use — see [`bahira/Vaektor/LICENSE-COMMERCIAL.md`](https://github.com/bahira/Vaektor/blob/main/LICENSE-COMMERCIAL.md)).
 
 ## `XENO-VTRAIN` — Verified High-Speed Training Engine (`results/vtrain_certificate.json`)
 
