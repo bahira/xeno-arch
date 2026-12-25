@@ -13,9 +13,9 @@
 [![Lean 4](https://img.shields.io/badge/Lean%204-v4.16.0%203%2F3%20PASS-3fb950.svg)](results/lean4/)
 [![WASM32](https://img.shields.io/badge/WASM32-12%2F12%20zero--import-a78bfa.svg)](https://bahira.github.io/xeno-arch/)
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb)
-[![License](https://img.shields.io/badge/license-AGPL--3.0%20%7C%20Commercial-1f6feb.svg)](LICENSE-COMMERCIAL.md)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[Live WASM Playground](https://bahira.github.io/xeno-arch/)** · **[Release `v1.0.0`](https://github.com/bahira/xeno-arch/releases/tag/v1.0.0)** · **[Colab T4 Tracks 1–5](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb)** · **[Commercial License](LICENSE-COMMERCIAL.md)**
+**[Live WASM Playground](https://bahira.github.io/xeno-arch/)** · **[Release `v1.0.0`](https://github.com/bahira/xeno-arch/releases/tag/v1.0.0)** · **[Colab T4 Tracks 1–5](https://colab.research.google.com/github/bahira/xeno-arch/blob/main/notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb)** · **[Commercial Services](LICENSE-COMMERCIAL.md)**
 
 <br/>
 
@@ -34,7 +34,7 @@
 Novel silicon-native neuro-symbolic AI architectures and a 7-axis intelligence benchmark suite that directly composes real primitives from the `bahira/*` ecosystem:
 
 - **`xeno-lang`** (`xlc.py`): XL kernels (`kan_cubic_eval_f32`, `ternlog_layer_u32`, `block_so3_rodrigues_f32`) compiled to both native x86-64 AVX-512 and zero-import freestanding `wasm32`.
-- **`Vaektor`**: Float64 `SE(3)` `exp` / `compose` / `log` manifold integrators (`AGPL-3.0-only` / Commercial).
+- **`Vaektor`**: Float64 `SE(3)` `exp` / `compose` / `log` manifold integrators (`MIT`).
 - **`xeno-jepa`**: Block-$SO(3)$ Rodrigues Lie transport (`lie_transport.py`) and exact branch-and-bound rollout pruning (`certified_rollout.py`).
 - **`omega-inference`**: Certified `SuperPage` interval-pruned top-$k$ router (`superpage.py`).
 - **`kernel-forge`**: Exact rational Bernstein-hull interval certificates (`bernstein.py`, `interval.py`, Lean 4 `v4.16.0` verified).
@@ -85,7 +85,7 @@ Measured on Intel Xeon 4-core (AVX-512F), `numpy 2.5.5`, `clang 18.1.3`, `node v
 - **`RES-Lazarus` baseline saturation:** Because the baseline `StdTransformer` reached only `12.78%` ID on `S_3`, random 4-byte bursts did not produce `NaN/Inf` or drop accuracy meaningfully below chance (`100.0%` clamped retention on both sides). Real value is bit-exact `memcmp == 0` storage recovery (`32/32`).
 - **`XBT1` header overhead:** Packing tiny `XENO-SYNTH` tensors individually adds `36 B/tensor` (`579 B` vs `388 B` BF16); concatenating into one super-tile resolves this (`327 B`).
 - **Inductive bias:** `XENO-SYNTH` achieves `99.56` by routing each task class to its domain-matched primitive (`LIE-KAN-SSM`, `TERNLOG-NET`, `OMEGA-ATTN`, `Vaektor`). Each specialist alone scores only `58–74`.
-- **Licensing:** `Vaektor` is dual-licensed (`AGPL-3.0-only` for open-source / Commercial License for closed-source & enterprise use — see [`bahira/Vaektor/LICENSE-COMMERCIAL.md`](https://github.com/bahira/Vaektor/blob/main/LICENSE-COMMERCIAL.md)).
+- **Licensing:** `Vaektor` is licensed under the **MIT License** (optional commercial services: [`bahira/Vaektor/LICENSE-COMMERCIAL.md`](https://github.com/bahira/Vaektor/blob/main/LICENSE-COMMERCIAL.md)).
 
 ## `XENO-VTRAIN` — Verified High-Speed Training Engine (`results/vtrain_certificate.json`)
 
@@ -305,11 +305,11 @@ Integrated directly from [`bahira/xeno`](https://github.com/bahira/xeno) (`paper
   3. **FP64 oracle parity:** **`max|dy| = 2.384e-7..3.350e-7`** across real `tok_emb_bf16 × x_bf16` LM head.
   4. **Zero-tolerance Freivalds $\mathbb{F}_{2^{61}-1}$** (`2^61 ≡ 1 mod M61`): `r^T y == (r^T W) x mod M61` (**`1/1` honest PASS, 1-bit forgery REJECTED**).
 
-## Dual Licensing (`AGPL-3.0-only` / Commercial)
+## Licensing (`MIT`) & Optional Commercial Services
 
 | Option | Use Case | Terms |
 | :--- | :--- | :--- |
-| **Open Source (`AGPL-3.0-only`)** | Academic research, evaluation, AGPLv3-compatible open-source | Free under full GNU AGPLv3 (incl. §13 network disclosure) — see [`LICENSE`](LICENSE) |
-| **Commercial License** | Closed-source products, proprietary AI/robotics/HPC/optimization engines, SaaS | Express Audit `€99` · Startup `$499/yr` · Growth `$2,490/yr` · Enterprise/Big Tech custom from `$9,900/yr` — see [`LICENSE-COMMERCIAL.md`](LICENSE-COMMERCIAL.md) |
+| **Open Source (`MIT`)** | Research, evaluation, open-source, proprietary, and SaaS | Free and permissive under the **MIT License** — see [`LICENSE`](LICENSE) |
+| **Commercial Services (optional)** | Bespoke kernel integration, audits, and SLA support | Express Audit `€99` or custom agreement — see [`LICENSE-COMMERCIAL.md`](LICENSE-COMMERCIAL.md) |
 
 Contact: **`romain@levier-ia.fr`** · Portal: **[ko-fi.com/bahira](https://ko-fi.com/bahira)**

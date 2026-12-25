@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "xeno-arch"
 version = "2.1.0"
 description = "Silicon-native neuro-symbolic AI architectures, verifiable .xeno v1/v2 CUDA & C11 inference engine, XENO-BUCKET-IEEE, WASM32, and Lean 4 certificates"
-license = { text = "AGPL-3.0-only" }
+license = { text = "MIT" }
 requires-python = ">=3.10"
 dependencies = []
 

@@ -6,7 +6,7 @@ colorTo: green
 sdk: docker
 app_port: 7860
 pinned: true
-license: agpl-3.0
+license: mit
 short_description: Verifiable 1.6-bit inference, live training, tamper lab
 ---
 
