@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Master one-shot DGX Spark (GB10 sm_121) benchmark runner for all 10 CUDA repos.
+# Master one-shot DGX Spark (GB10 sm_121) benchmark runner for all 11 CUDA repos.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
@@ -25,6 +25,7 @@ SUITES=(
     "Vaektor/cuda/dgx_spark_bench.sh"
     "xeno-jepa/cuda/dgx_spark_bench.sh"
     "kernel-forge/cuda/dgx_spark_bench.sh"
+    "superspear/cuda/dgx_spark_bench.sh"
 )
 
 PASSED=0
