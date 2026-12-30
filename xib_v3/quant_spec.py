@@ -568,10 +568,14 @@ def run_quant_spec_benchmarks() -> dict[str, Any]:
     spec_xlb = _simulate_suffix_spec(lib, combined_corpus, xlb_eval, min_match, max_match, max_k, ht_cap)
 
     # Multi-query parity test vectors (mix of hits from combined_corpus + miss)
+    # NB: the corpus is not guaranteed to reach offset 5000 (it is only
+    # len(xlc_toks) + len(xlb_toks)//2 tokens), so the far-hit query is clamped
+    # to the corpus length instead of hardcoding 5000.
     q_len = 16
+    far_end = min(5000, len(combined_corpus))
     q_list = [
         combined_corpus[100 - q_len:100],
-        combined_corpus[5000 - q_len:5000],
+        combined_corpus[far_end - q_len:far_end],
         combined_corpus[len(xlc_toks) + 120 - q_len:len(xlc_toks) + 120],
         xlb_eval[:q_len],
         np.full(q_len, 999999, dtype=np.int32),  # guaranteed miss
