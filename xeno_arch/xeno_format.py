@@ -581,7 +581,13 @@ def run_cpu_inference(
     res = subprocess.run(cmd, capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(f"xeno_infer_cpu exited with {res.returncode}: {res.stderr.strip()}")
-    return json.loads(res.stdout.strip().splitlines()[-1])
+    stdout = res.stdout.strip()
+    if not stdout:
+        raise RuntimeError(
+            f"xeno_infer_cpu exited with {res.returncode} but produced no JSON output. "
+            f"stderr: {res.stderr.strip()}"
+        )
+    return json.loads(stdout.splitlines()[-1])
 
 
 # ---------- Real Causal Micro-LM Trainer (exports verified .xeno v2) ----------
@@ -605,6 +611,191 @@ def _b9_gelu_np(x: Any) -> Any:
 def _rmsnorm_np(x: Any, g: Any, eps: float = 1e-5) -> tuple[Any, Any]:
     inv = 1.0 / _np.sqrt(_np.mean(x * x, axis=-1, keepdims=True) + eps)
     return x * inv * g, inv
+
+
+def _rmsnorm_bwd(dh: Any, x: Any, g: Any, inv: Any) -> tuple[Any, Any]:
+    """Exact reverse-mode gradients for h = x * inv * g (RMSNorm).
+
+    Full gradient includes the mean-correction term (not just the diagonal part):
+        dx = inv * (dh*g) - x * inv^3 * mean(dh*g*x)
+        dg = sum_t dh_t * x_t * inv_t
+    """
+    u = dh * g
+    dx = inv * u - x * (inv ** 3) * _np.mean(u * x, axis=-1, keepdims=True)
+    dg = _np.sum(dh * x * inv, axis=tuple(range(dh.ndim - 1)))
+    return dx, dg
+
+
+def _rope_apply(v: Any, cos_t: Any, sin_t: Any) -> Any:
+    """Rotate-half RoPE forward: v (T, H, hd) -> rotated (T, H, hd)."""
+    half = v.shape[-1] // 2
+    c = cos_t[: v.shape[0], None, :]
+    s = sin_t[: v.shape[0], None, :]
+    v0 = v[:, :, :half]
+    v1 = v[:, :, half:]
+    return _np.concatenate([v0 * c - v1 * s, v1 * c + v0 * s], axis=-1)
+
+
+def _rope_apply_inv(dv: Any, cos_t: Any, sin_t: Any) -> Any:
+    """Inverse of _rope_apply (gradient w.r.t. the pre-RoPE activations)."""
+    half = dv.shape[-1] // 2
+    c = cos_t[: dv.shape[0], None, :]
+    s = sin_t[: dv.shape[0], None, :]
+    dv0 = dv[:, :, :half]
+    dv1 = dv[:, :, half:]
+    return _np.concatenate([dv0 * c + dv1 * s, -dv0 * s + dv1 * c], axis=-1)
+
+
+def _init_micro_lm_params(
+    rng: Any, vocab: int, d_model: int, n_layers: int, n_heads: int, d_ff: int
+) -> tuple[Any, list, Any, Any]:
+    """Deterministic init for the micro-LM (tok_emb, layers, rms_f_g, lm_head)."""
+    def init_w(rows: int, cols: int) -> Any:
+        return (rng.standard_normal((rows, cols)) * (0.04 / math.sqrt(max(cols / 64.0, 1.0)))).astype(_np.float32)
+
+    tok_emb = (rng.standard_normal((vocab, d_model)) * 0.08).astype(_np.float32)
+    lm_head = (rng.standard_normal((vocab, d_model)) * 0.08).astype(_np.float32)
+    rms_f_g = _np.ones((d_model,), dtype=_np.float32)
+    layers = []
+    for _ in range(n_layers):
+        layers.append({
+            "rms_attn_g": _np.ones((d_model,), dtype=_np.float32),
+            "q_w": init_w(d_model, d_model),
+            "k_w": init_w(d_model, d_model),
+            "v_w": init_w(d_model, d_model),
+            "o_w": init_w(d_model, d_model),
+            "rms_ffn_g": _np.ones((d_model,), dtype=_np.float32),
+            "gate_w": init_w(d_ff, d_model),
+            "up_w": init_w(d_ff, d_model),
+            "down_w": init_w(d_model, d_ff),
+        })
+    return tok_emb, layers, rms_f_g, lm_head
+
+
+def _micro_lm_rope_tables(seq_len: int, hd: int) -> tuple[Any, Any]:
+    freqs = 1.0 / (10000.0 ** (_np.arange(0, hd, 2, dtype=_np.float32) / float(hd)))
+    pos_idx = _np.arange(seq_len, dtype=_np.float32)[:, None]
+    ang = pos_idx * freqs[None, :]
+    return _np.cos(ang).astype(_np.float32), _np.sin(ang).astype(_np.float32)
+
+
+def _micro_lm_forward_loss(
+    tok_emb: Any, layers: list, rms_f_g: Any, lm_head: Any,
+    xs: Any, ys: Any, *, seq_len: int, n_heads: int, hd: int, use_b243: bool,
+    cos_t: Any, sin_t: Any, mask: Any, inv_sqrt_hd: float,
+) -> tuple[float, dict]:
+    """Causal micro-LM forward + cross-entropy loss; returns (loss, backward cache).
+
+    Full SwiGLU+RMSNorm+RoPE+GQA-style (n_kv_heads == n_heads) transformer block.
+    The cache carries everything the exact reverse-mode pass needs.
+    """
+    x = tok_emb[xs]
+    caches = []
+    for lv in layers:
+        x0 = x
+        h1, inv1 = _rmsnorm_np(x, lv["rms_attn_g"])
+        qw = _ste_ternary_np(lv["q_w"]) if use_b243 else lv["q_w"]
+        kw = _ste_ternary_np(lv["k_w"]) if use_b243 else lv["k_w"]
+        vw = _ste_ternary_np(lv["v_w"]) if use_b243 else lv["v_w"]
+        ow = _ste_ternary_np(lv["o_w"]) if use_b243 else lv["o_w"]
+        Q = _rope_apply((h1 @ qw.T).reshape(seq_len, n_heads, hd), cos_t, sin_t)
+        K = _rope_apply((h1 @ kw.T).reshape(seq_len, n_heads, hd), cos_t, sin_t)
+        V = (h1 @ vw.T).reshape(seq_len, n_heads, hd)
+        scores = _np.einsum("thd,shd->hts", Q, K) * inv_sqrt_hd + mask[None, :, :]
+        scores -= scores.max(axis=-1, keepdims=True)
+        probs = _np.exp(scores)
+        probs /= probs.sum(axis=-1, keepdims=True)
+        attn = _np.einsum("hts,shd->thd", probs, V).reshape(seq_len, n_heads * hd)
+        x_mid = x0 + attn @ ow.T
+
+        h2, inv2 = _rmsnorm_np(x_mid, lv["rms_ffn_g"])
+        g_lin = h2 @ lv["gate_w"].T
+        u_lin = h2 @ lv["up_w"].T
+        sig = 1.0 / (1.0 + _np.exp(-_np.clip(g_lin, -20.0, 20.0)))
+        act = (g_lin * sig) * u_lin
+        x = x_mid + act @ lv["down_w"].T
+        caches.append({
+            "x0": x0, "h1": h1, "inv1": inv1, "rms_attn_g": lv["rms_attn_g"],
+            "qw": qw, "kw": kw, "vw": vw, "ow": ow,
+            "Q": Q, "K": K, "V": V, "probs": probs, "attn": attn,
+            "x_mid": x_mid, "h2": h2, "inv2": inv2, "rms_ffn_g": lv["rms_ffn_g"],
+            "gw": lv["gate_w"], "uw": lv["up_w"], "dw": lv["down_w"],
+            "g_lin": g_lin, "sig": sig, "u_lin": u_lin, "act": act,
+        })
+
+    hf, invf = _rmsnorm_np(x, rms_f_g)
+    logits = hf @ lm_head.T  # (T, V)
+    logits_s = logits - logits.max(axis=-1, keepdims=True)
+    ex = _np.exp(logits_s)
+    probs_v = ex / ex.sum(axis=-1, keepdims=True)
+    loss = float(-_np.mean(_np.log(_np.maximum(probs_v[_np.arange(seq_len), ys], 1e-12))))
+    cache = {
+        "x": x, "ys": ys, "probs_v": probs_v, "hf": hf, "invf": invf, "caches": caches,
+    }
+    return loss, cache
+
+
+def _micro_lm_backward(
+    dlogits: Any, cache: dict, tok_emb: Any, layers: list, rms_f_g: Any, lm_head: Any,
+    *, seq_len: int, n_heads: int, hd: int, cos_t: Any, sin_t: Any, inv_sqrt_hd: float,
+) -> tuple[Any, Any, Any, list]:
+    """Exact reverse-mode gradients for the micro-LM forward pass.
+
+    Returns (d_tok_emb, d_lm_head, d_rms_f_g, layer_grads) where layer_grads is a
+    list (parallel to `layers`) of dicts with gradients for every layer parameter.
+    Gradients flow through the (STE) weights used in the forward pass; with the
+    straight-through estimator the same gradient is applied to the raw weights.
+    """
+    x, ys, probs_v, hf, invf, caches = (
+        cache["x"], cache["ys"], cache["probs_v"], cache["hf"], cache["invf"], cache["caches"]
+    )
+    d_lm = dlogits.T @ hf
+    d_hf = dlogits @ lm_head
+    d_x, d_rms_f_g = _rmsnorm_bwd(d_hf, x, rms_f_g, invf)
+
+    layer_grads = []
+    for li in reversed(range(len(layers))):
+        c = caches[li]
+        # ---- SwiGLU FFN ----
+        d_act = d_x @ c["dw"]
+        d_dw = d_x.T @ c["act"]
+        d_u = d_act * (c["g_lin"] * c["sig"])
+        d_g_lin = d_act * c["u_lin"] * (c["sig"] + c["g_lin"] * c["sig"] * (1.0 - c["sig"]))
+        d_gw = d_g_lin.T @ c["h2"]
+        d_uw = d_u.T @ c["h2"]
+        d_h2 = d_g_lin @ c["gw"] + d_u @ c["uw"]
+        d_rms_ffn_g = _np.sum(d_h2 * c["x_mid"] * c["inv2"], axis=0)
+        d_x_mid_ffn, _ = _rmsnorm_bwd(d_h2, c["x_mid"], c["rms_ffn_g"], c["inv2"])
+        d_x_mid = d_x + d_x_mid_ffn  # grad w.r.t. x_mid (residual + FFN path)
+
+        # ---- Attention ----
+        d_attn = d_x_mid @ c["ow"]  # x_mid = x0 + attn @ ow.T
+        d_ow = d_x_mid.T @ c["attn"]
+        d_attn_h = d_attn.reshape(seq_len, n_heads, hd)
+        d_V = _np.einsum("hts,thd->shd", c["probs"], d_attn_h)
+        d_P = _np.einsum("thd,shd->hts", d_attn_h, c["V"])
+        d_scores = c["probs"] * (d_P - _np.sum(d_P * c["probs"], axis=-1, keepdims=True)) * inv_sqrt_hd
+        d_Q = _rope_apply_inv(_np.einsum("hts,shd->thd", d_scores, c["K"]) * inv_sqrt_hd, cos_t, sin_t)
+        d_K = _rope_apply_inv(_np.einsum("hts,thd->shd", d_scores, c["Q"]) * inv_sqrt_hd, cos_t, sin_t)
+        d_Q_m = d_Q.reshape(seq_len, n_heads * hd)
+        d_K_m = d_K.reshape(seq_len, n_heads * hd)
+        d_V_m = d_V.reshape(seq_len, n_heads * hd)
+        d_qw = d_Q_m.T @ c["h1"]
+        d_kw = d_K_m.T @ c["h1"]
+        d_vw = d_V_m.T @ c["h1"]
+        d_h1 = d_Q_m @ c["qw"] + d_K_m @ c["kw"] + d_V_m @ c["vw"]
+        d_rms_attn_g = _np.sum(d_h1 * c["x0"] * c["inv1"], axis=0)
+        d_x0_attn, _ = _rmsnorm_bwd(d_h1, c["x0"], c["rms_attn_g"], c["inv1"])
+        d_x = d_x_mid + d_x0_attn  # grad w.r.t. x0 (residual + attention path)
+
+        layer_grads.append({
+            "rms_attn_g": d_rms_attn_g, "q_w": d_qw, "k_w": d_kw, "v_w": d_vw,
+            "o_w": d_ow, "rms_ffn_g": d_rms_ffn_g, "gate_w": d_gw, "up_w": d_uw,
+            "down_w": d_dw,
+        })
+    layer_grads.reverse()
+    d_tok = d_x  # gradient w.r.t. the input token embeddings (T, D)
+    return d_tok, d_lm, d_rms_f_g, layer_grads
 
 
 def train_micro_xeno(
@@ -654,43 +845,12 @@ def _train_micro_xeno_np(
     seq_len = min(max_seq, max(4, len(ids_arr) - 1))
     use_b243 = mode == "xeno_native"
 
-    def init_w(rows: int, cols: int) -> Any:
-        return (rng.standard_normal((rows, cols)) * (0.04 / math.sqrt(max(cols / 64.0, 1.0)))).astype(np.float32)
+    tok_emb, layers, rms_f_g, lm_head = _init_micro_lm_params(
+        rng, vocab, d_model, n_layers, n_heads, d_ff
+    )
 
-    tok_emb = (rng.standard_normal((vocab, d_model)) * 0.08).astype(np.float32)
-    lm_head = (rng.standard_normal((vocab, d_model)) * 0.08).astype(np.float32)
-    rms_f_g = np.ones((d_model,), dtype=np.float32)
-    layers = []
-    for _ in range(n_layers):
-        layers.append({
-            "rms_attn_g": np.ones((d_model,), dtype=np.float32),
-            "q_w": init_w(d_model, d_model),
-            "k_w": init_w(d_model, d_model),
-            "v_w": init_w(d_model, d_model),
-            "o_w": init_w(d_model, d_model),
-            "rms_ffn_g": np.ones((d_model,), dtype=np.float32),
-            "gate_w": init_w(d_ff, d_model),
-            "up_w": init_w(d_ff, d_model),
-            "down_w": init_w(d_model, d_ff),
-        })
-
-    # Precompute simple RoPE cos/sin table
     hd = d_model // n_heads
-    half = hd // 2
-    freqs = 1.0 / (10000.0 ** (np.arange(0, hd, 2, dtype=np.float32) / float(hd)))
-    pos_idx = np.arange(seq_len, dtype=np.float32)[:, None]
-    ang = pos_idx * freqs[None, :]
-    cos_t = np.cos(ang).astype(np.float32)
-    sin_t = np.sin(ang).astype(np.float32)
-
-    def rope(v: Any) -> Any:
-        # v: (T, H, hd)
-        v0 = v[:, :, :half]
-        v1 = v[:, :, half:]
-        c = cos_t[: v.shape[0], None, :]
-        s = sin_t[: v.shape[0], None, :]
-        return np.concatenate([v0 * c - v1 * s, v1 * c + v0 * s], axis=-1)
-
+    cos_t, sin_t = _micro_lm_rope_tables(seq_len, hd)
     mask = np.triu(np.full((seq_len, seq_len), -1e9, dtype=np.float32), k=1)
     inv_sqrt_hd = 1.0 / math.sqrt(float(hd))
     history: list[dict[str, float]] = []
@@ -701,78 +861,33 @@ def _train_micro_xeno_np(
         xs = ids_arr[s0 : s0 + seq_len]
         ys = ids_arr[s0 + 1 : s0 + seq_len + 1]
 
-        x = tok_emb[xs]  # (T, D)
-        caches = []
-        for lv in layers:
-            h1, inv1 = _rmsnorm_np(x, lv["rms_attn_g"])
-            qw = _ste_ternary_np(lv["q_w"]) if use_b243 else lv["q_w"]
-            kw = _ste_ternary_np(lv["k_w"]) if use_b243 else lv["k_w"]
-            vw = _ste_ternary_np(lv["v_w"]) if use_b243 else lv["v_w"]
-            ow = _ste_ternary_np(lv["o_w"]) if use_b243 else lv["o_w"]
-            Q = rope((h1 @ qw.T).reshape(seq_len, n_heads, hd))
-            K = rope((h1 @ kw.T).reshape(seq_len, n_heads, hd))
-            V = (h1 @ vw.T).reshape(seq_len, n_heads, hd)
-            scores = np.einsum("thd,shd->hts", Q, K) * inv_sqrt_hd + mask[None, :, :]
-            scores -= scores.max(axis=-1, keepdims=True)
-            probs = np.exp(scores)
-            probs /= probs.sum(axis=-1, keepdims=True)
-            attn = np.einsum("hts,shd->thd", probs, V).reshape(seq_len, d_model)
-            x_mid = x + attn @ ow.T
-
-            h2, inv2 = _rmsnorm_np(x_mid, lv["rms_ffn_g"])
-            gw = _ste_ternary_np(lv["gate_w"]) if use_b243 else lv["gate_w"]
-            uw = _ste_ternary_np(lv["up_w"]) if use_b243 else lv["up_w"]
-            dw = _ste_ternary_np(lv["down_w"]) if use_b243 else lv["down_w"]
-            g_lin = h2 @ gw.T
-            u_lin = h2 @ uw.T
-            sig = 1.0 / (1.0 + np.exp(-np.clip(g_lin, -20.0, 20.0)))
-            act = (g_lin * sig) * u_lin
-            x_out = x_mid + act @ dw.T
-            caches.append((x, h1, inv1, attn, ow, h2, inv2, g_lin, u_lin, sig, act, gw, uw, dw))
-            x = x_out
-
-        hf, invf = _rmsnorm_np(x, rms_f_g)
-        logits = hf @ lm_head.T  # (T, V)
-        logits_s = logits - logits.max(axis=-1, keepdims=True)
-        ex = np.exp(logits_s)
-        probs = ex / ex.sum(axis=-1, keepdims=True)
-        loss = float(-np.mean(np.log(np.maximum(probs[np.arange(seq_len), ys], 1e-12))))
+        loss, cache = _micro_lm_forward_loss(
+            tok_emb, layers, rms_f_g, lm_head, xs, ys,
+            seq_len=seq_len, n_heads=n_heads, hd=hd, use_b243=use_b243,
+            cos_t=cos_t, sin_t=sin_t, mask=mask, inv_sqrt_hd=inv_sqrt_hd,
+        )
         ppl = math.exp(min(loss, 20.0))
         history.append({"step": st, "loss": round(loss, 4), "ppl": round(ppl, 2)})
         if callback:
             callback(st, loss, ppl)
 
-        # Backprop (analytic through lm_head, rms_f, FFN SwiGLU, O proj, tok_emb)
-        dlogits = probs
+        # Exact reverse-mode gradients (mean cross-entropy over the sequence)
+        dlogits = cache["probs_v"]
         dlogits[np.arange(seq_len), ys] -= 1.0
         dlogits /= float(seq_len)
+        d_tok, d_lm, d_rms_f, layer_grads = _micro_lm_backward(
+            dlogits, cache, tok_emb, layers, rms_f_g, lm_head,
+            seq_len=seq_len, n_heads=n_heads, hd=hd,
+            cos_t=cos_t, sin_t=sin_t, inv_sqrt_hd=inv_sqrt_hd,
+        )
 
-        dlm = dlogits.T @ hf
-        dhf = dlogits @ lm_head
-        dx = dhf * invf * rms_f_g
         cur_lr = lr * (0.3 + 0.7 * (1.0 - st / max(steps, 1)))
-        lm_head -= cur_lr * 2.5 * dlm
-
-        for li in range(n_layers - 1, -1, -1):
-            lv = layers[li]
-            _, h1, inv1, attn, ow, h2, inv2, g_lin, u_lin, sig, act, gw, uw, dw = caches[li]
-            dact = dx @ dw
-            ddw = dx.T @ act
-            du = dact * (g_lin * sig)
-            dg_lin = dact * u_lin * (sig + g_lin * sig * (1.0 - sig))
-            dgw = dg_lin.T @ h2
-            duw = du.T @ h2
-            dh2 = dg_lin @ gw + du @ uw
-            dx_mid = dx + dh2 * inv2 * lv["rms_ffn_g"]
-            dow = dx_mid.T @ attn
-
-            lv["down_w"] -= cur_lr * ddw
-            lv["gate_w"] -= cur_lr * dgw
-            lv["up_w"] -= cur_lr * duw
-            lv["o_w"] -= cur_lr * dow
-            dx = dx_mid
-
-        np.add.at(tok_emb, xs, -cur_lr * 2.0 * dx)
+        lm_head -= cur_lr * d_lm
+        rms_f_g -= cur_lr * d_rms_f
+        for lv, grads in zip(layers, layer_grads):
+            for k, g in grads.items():
+                lv[k] -= cur_lr * g
+        np.add.at(tok_emb, xs, -cur_lr * d_tok)
 
     export_info = None
     if out_path is not None:

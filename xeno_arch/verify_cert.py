@@ -89,7 +89,13 @@ def verify_proof_receipt(
     model_path: Path | str | None = None,
     replay: bool = False,
 ) -> dict[str, Any]:
-    """Verify a .xeno.cert.json receipt hash, exact-bucket invariants, and optional live replay."""
+    """Verify a .xeno.cert.json receipt hash, exact-bucket invariants, and optional live replay.
+
+    The receipt's self-attested claims are checked independently:
+    - Lean 4 certificate hashes are re-computed from results/lean4/*.lean on disk.
+    - With ``replay=True`` the exact-bucket invariants are re-derived from a live
+      engine run and compared against the receipt's claims (not just trusted).
+    """
     cert = json.loads(Path(cert_path).read_text(encoding="utf-8"))
     checks: dict[str, bool] = {}
 
@@ -103,6 +109,13 @@ def verify_proof_receipt(
         checks["det_bit_diffs_zero"] = int(eb.get("det_bit_diffs", 1)) == 0
         checks["f61_honest"] = int(eb.get("f61_honest", 0)) == 1
         checks["f61_tamper_rej"] = int(eb.get("f61_tamper_rej", 0)) == 1
+
+    # Independently re-hash the repo's Lean 4 certificates (fail-closed).
+    lean_dir = REPO_ROOT / "results" / "lean4"
+    if lean_dir.is_dir():
+        checks["lean4_hashes_match"] = (_lean4_hashes() == cert.get("lean4_certs", {}))
+    else:
+        checks["lean4_hashes_match"] = (cert.get("lean4_certs", {}) == {})
 
     if model_path is not None:
         mpath = Path(model_path)
@@ -121,6 +134,18 @@ def verify_proof_receipt(
             )
             checks["replay_tokens_match"] = r["tokens"] == ex["tokens"]
             checks["replay_b6_match"] = r["b6_tag"] == ex["b6_tag"]
+            # Re-derive the exact-bucket invariants from the live run and compare
+            # them against the receipt's self-attested claims.
+            rb = r.get("exact_bucket") or {}
+            if eb is not None:
+                checks["replay_exact_bucket_match"] = (
+                    float(rb.get("kulisch_err", 1.0)) == float(eb.get("kulisch_err", 1.0))
+                    and int(rb.get("det_bit_diffs", 1)) == int(eb.get("det_bit_diffs", 1))
+                    and int(rb.get("f61_honest", 0)) == int(eb.get("f61_honest", 0))
+                    and int(rb.get("f61_tamper_rej", 0)) == int(eb.get("f61_tamper_rej", 0))
+                )
+            else:
+                checks["replay_exact_bucket_match"] = True
 
     return {
         "ok": all(checks.values()),
