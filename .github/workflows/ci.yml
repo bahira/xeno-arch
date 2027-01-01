@@ -177,7 +177,7 @@ jobs:
         run: |
           uname -m
           gcc --version
-          python -m pip install --upgrade pip pytest
+          python -m pip install --upgrade pip numpy pytest
       - name: Verify all >= 12 WASM modules have 0 imports on ARM64
         run: |
           node -e '
