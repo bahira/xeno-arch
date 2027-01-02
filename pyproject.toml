@@ -23,6 +23,7 @@ dev = ["pytest>=7.0", "fastapi>=0.110", "uvicorn>=0.27", "httpx>=0.27"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["avx512: requires CPU AVX-512F support (skipped cleanly when absent)"]
 
 [tool.setuptools]
 packages = ["xeno_arch"]

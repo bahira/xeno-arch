@@ -126,6 +126,7 @@ def test_ternlog_soft_grad_check():
             assert abs(da[n, g] - fd) < 1e-6
 
 
+@pytest.mark.avx512
 def test_ternlog_avx512_compile_and_parity():
     tnet = TernlogNet(n_inputs=6, layer_widths=[2], seed=42)
     tnet.set_explicit_circuit(
@@ -137,6 +138,7 @@ def test_ternlog_avx512_compile_and_parity():
     assert info["vpternlog_instructions"] >= 2
 
 
+@pytest.mark.avx512
 def test_xbt1_pack_unpack_and_lazarus_heal():
     rng = np.random.default_rng(99)
     params = {"w1": rng.normal(0.0, 0.2, (64, 32)), "b1": rng.normal(0.0, 0.05, (32,))}

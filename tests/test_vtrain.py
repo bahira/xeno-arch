@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import subprocess
 
+import pytest
+
 from xeno_arch.ecosystem import ARCH_ROOT
 from xeno_arch.vtrain import (
     VTRAIN_SO,
@@ -24,6 +26,7 @@ def test_vtrain_so_has_avx512_zmm():
     assert zmm > 0, "Expected real AVX-512 %zmm instructions in libxeno_vtrain.so"
 
 
+@pytest.mark.avx512
 def test_lie_ssm_determinism_isometry_and_lazarus():
     s3 = make_s3_dataset(n_train=480, n_id=180, n_ood=256, ood_len=64)
     r1 = train_lie_ssm_native(s3, epochs=45, threads=1, seed=42)
@@ -48,6 +51,7 @@ def test_lie_ssm_determinism_isometry_and_lazarus():
     assert rh["sha256"] == r4["sha256"]
 
 
+@pytest.mark.avx512
 def test_ternlog_c99_exact():
     log_ds = make_log_synth_dataset()
     res = train_ternlog_native(log_ds, epochs=450, lr=0.25, seed=42)
@@ -55,6 +59,7 @@ def test_ternlog_c99_exact():
     assert res["imm8"] == ["0xE8", "0x96"]
 
 
+@pytest.mark.avx512
 def test_freivalds_sdc_100_percent_detection():
     sweeps = bench_freivalds_sdc_native(sizes=(128,), n_trials=100, n_probes=4)
     s = sweeps[0]
@@ -63,6 +68,7 @@ def test_freivalds_sdc_100_percent_detection():
     assert s["faults_caught"] == 100
 
 
+@pytest.mark.avx512
 def test_tinylm_determinism_convergence_and_lazarus():
     r1 = train_tinylm_native(epochs=90, lr=0.015, threads=1, seed=2026)
     r4 = train_tinylm_native(epochs=90, lr=0.015, threads=4, seed=2026)

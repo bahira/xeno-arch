@@ -153,14 +153,8 @@ jobs:
           print(f"[PASS] {p} valid JSON with B1..B10 present ({p.stat().st_size} B)")
           '
 
-      - name: Run full pytest suite when runner exposes AVX-512F
-        run: |
-          if grep -qw avx512f /proc/cpuinfo; then
-            echo "AVX-512F detected — running full pytest suite"
-            python -m pytest -q tests
-          else
-            echo "::notice::Runner lacks AVX-512F; skipping native AVX-512 .so pytest execution to avoid SIGILL"
-          fi
+      - name: Run pytest suite (auto-skips only @pytest.mark.avx512 when AVX-512F absent)
+        run: python -m pytest -q -rs tests
 
   arm64-b11:
     name: ARM64 WASM Audit & B11 Parity

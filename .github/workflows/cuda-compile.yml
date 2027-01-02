@@ -7,6 +7,9 @@ on:
       - 'native/xib4_dgx_spark_suite.cu'
       - 'native/xeno_fast_formats_cuda.cu'
       - 'native/xeno_infer_engine.cu'
+      - 'native/xeno_jeeves_bench.cu'
+      - 'native/xeno_lfm2_bench.cu'
+      - 'native/xeno_qwen05b_bench.cu'
       - 'native/dgx_spark_bench.sh'
       - 'native/run_all_dgx_spark.sh'
       - 'notebooks/T4_Portfolio_GPU_Suite.ipynb'
@@ -18,12 +21,18 @@ on:
       - 'native/xib4_dgx_spark_suite.cu'
       - 'native/xeno_fast_formats_cuda.cu'
       - 'native/xeno_infer_engine.cu'
+      - 'native/xeno_jeeves_bench.cu'
+      - 'native/xeno_lfm2_bench.cu'
+      - 'native/xeno_qwen05b_bench.cu'
       - 'native/dgx_spark_bench.sh'
       - 'native/run_all_dgx_spark.sh'
       - 'notebooks/T4_Portfolio_GPU_Suite.ipynb'
       - 'notebooks/XENO_Real_Model_T4_Tracks_1_2.ipynb'
       - '.github/workflows/cuda-compile.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -56,21 +65,43 @@ jobs:
                   ast.parse(src, filename=f"{nb_path}:code_cell_{idx}")
               print(f"OK: {nb_path} valid nbformat=4 with {len(code_cells)} syntactically valid code cells.")
           PYEOF
-      - name: Compile CUDA suites with nvcc (sm_75 / sm_80 / sm_90 / PTX compute_90)
+      - name: Compile all 7 CUDA suites with nvcc (sm_75 / sm_80 / sm_90 + conditional sm_120/sm_121)
         run: |
-          docker run --rm -v "$PWD:/w" -w /w nvidia/cuda:12.4.0-devel-ubuntu22.04 bash -c "
-            set -e
+          docker run --rm -v "$PWD:/w" -w /w nvidia/cuda:13.0.0-devel-ubuntu24.04 bash -c '
+            set -euo pipefail
             nvcc --version
-            for src in b12_boltzmann_cuda.cu xib4_dgx_spark_suite.cu xeno_fast_formats_cuda.cu xeno_infer_engine.cu; do
-              echo \"=== \$src ===\"
-              nvcc -O3 -std=c++17 \
-                -gencode arch=compute_75,code=sm_75 \
-                -gencode arch=compute_80,code=sm_80 \
-                -gencode arch=compute_90,code=sm_90 \
-                -gencode arch=compute_90,code=compute_90 \
+            CUDA_VER="$(nvcc --version | sed -n "s/.*release \([0-9]*\.[0-9]*\).*/\1/p" | head -n1)"
+            MAJOR="${CUDA_VER%%.*}"
+            MINOR="${CUDA_VER#*.}"
+            GENCODES="-gencode arch=compute_75,code=sm_75 -gencode arch=compute_80,code=sm_80 -gencode arch=compute_90,code=sm_90 -gencode arch=compute_90,code=compute_90"
+            if [ "${MAJOR:-0}" -gt 12 ] || { [ "${MAJOR:-0}" -eq 12 ] && [ "${MINOR:-0}" -ge 8 ]; }; then
+              GENCODES="$GENCODES -gencode arch=compute_120,code=sm_120"
+            fi
+            if [ "${MAJOR:-0}" -gt 12 ] || { [ "${MAJOR:-0}" -eq 12 ] && [ "${MINOR:-0}" -ge 9 ]; }; then
+              GENCODES="$GENCODES -gencode arch=compute_121,code=sm_121 -gencode arch=compute_121,code=compute_121"
+            else
+              echo "::notice::CUDA ${CUDA_VER} < 12.9; skipping native sm_121 (added in CUDA 12.9)"
+            fi
+            for src in \
+              b12_boltzmann_cuda.cu \
+              xib4_dgx_spark_suite.cu \
+              xeno_fast_formats_cuda.cu \
+              xeno_infer_engine.cu \
+              xeno_jeeves_bench.cu \
+              xeno_lfm2_bench.cu \
+              xeno_qwen05b_bench.cu; do
+              echo "=== $src ==="
+              nvcc -O3 -std=c++17 $GENCODES \
                 --ptxas-options=-v \
                 -Xcompiler -Wall,-Wextra \
-                native/\$src -o /tmp/\${src%.cu}
+                "native/$src" -o "/tmp/${src%.cu}"
             done
-            ls -lh /tmp/b12_boltzmann_cuda /tmp/xib4_dgx_spark_suite /tmp/xeno_fast_formats_cuda /tmp/xeno_infer_engine
-          "
+            ls -lh \
+              /tmp/b12_boltzmann_cuda \
+              /tmp/xib4_dgx_spark_suite \
+              /tmp/xeno_fast_formats_cuda \
+              /tmp/xeno_infer_engine \
+              /tmp/xeno_jeeves_bench \
+              /tmp/xeno_lfm2_bench \
+              /tmp/xeno_qwen05b_bench
+          '
