@@ -215,32 +215,99 @@ static void *xcalloc(size_t n, size_t sz) {
 
 /* ---------- XENO-BUCKET-IEEE Exact Arithmetic ---------- */
 
+static double exact_buckets_to_fp(int64_t *all, int n_b, int exp_shift, int prec, int is_f32) {
+    for (int i = 0; i < n_b - 1; ++i) {
+        int64_t v = all[i];
+        if (v > 1 || v < -1) {
+            int64_t q = v / 2;
+            all[i] = v - q * 2;
+            all[i + 1] += q;
+        }
+    }
+    int hi = n_b - 1;
+    while (hi >= 0 && all[hi] == 0) hi--;
+    if (hi < 0) return 0.0;
+    int neg = (all[hi] < 0);
+    if (neg) {
+        for (int i = 0; i <= hi; ++i) all[i] = -all[i];
+    }
+    for (int i = 0; i < hi; ++i) {
+        while (all[i] < 0) {
+            all[i] += 2;
+            all[i + 1] -= 1;
+        }
+        if (all[i] >= 2) {
+            int64_t q = all[i] / 2;
+            all[i] -= q * 2;
+            all[i + 1] += q;
+        }
+    }
+    while (all[hi] >= 2 && hi + 1 < n_b) {
+        int64_t q = all[hi] / 2;
+        all[hi] -= q * 2;
+        all[hi + 1] += q;
+        hi++;
+    }
+    while (hi >= 0 && all[hi] == 0) hi--;
+    if (hi < 0) return 0.0;
+
+    int e_msb = hi + exp_shift;
+    int eff_prec = prec;
+    if (is_f32) {
+        if (e_msb > 127) return neg ? -HUGE_VAL : HUGE_VAL;
+        if (e_msb < -126) eff_prec = 24 - (-126 - e_msb);
+        if (eff_prec < 0) return neg ? -0.0 : 0.0;
+        if (eff_prec == 0) {
+            int sticky = 0;
+            for (int idx = hi - 1; idx >= 0; --idx) {
+                if (all[idx] != 0) { sticky = 1; break; }
+            }
+            double mag = sticky ? ldexp(1.0, -149) : 0.0;
+            return neg ? -mag : mag;
+        }
+    }
+
+    uint64_t mant = 0ULL;
+    for (int k = 0; k < eff_prec; ++k) {
+        int idx = hi - k;
+        mant = (mant << 1) | (uint64_t)((idx >= 0) ? all[idx] : 0);
+    }
+    int r_idx = hi - eff_prec;
+    int rbit = (r_idx >= 0) ? (int)all[r_idx] : 0;
+    int sticky = 0;
+    for (int idx = r_idx - 1; idx >= 0; --idx) {
+        if (all[idx] != 0) { sticky = 1; break; }
+    }
+    if (rbit && (sticky || (mant & 1ULL))) mant++;
+    double mag = ldexp((double)mant, e_msb - (eff_prec - 1));
+    return neg ? -mag : mag;
+}
+
 static double kulisch_512_cpu(const float *vals, int n) {
-    int64_t buckets[256];
+    int64_t buckets[320];
     memset(buckets, 0, sizeof(buckets));
+    double nonfin = 0.0;
+    int has_nonfin = 0;
     for (int i = 0; i < n; ++i) {
         uint32_t u;
         memcpy(&u, &vals[i], 4);
         uint32_t s = u >> 31;
         uint32_t e = (u >> 23) & 0xFFu;
         uint32_t m = u & 0x7FFFFFu;
-        if (e > 0u && e < 255u) {
+        if (e == 0u && m != 0u) {
+            /* FP32 subnormal: (-1)^s * m * 2^-149 = (-1)^s * m * 2^(1 - 150) */
+            int64_t sig = s ? -((int64_t)m) : (int64_t)m;
+            buckets[1] += sig;
+        } else if (e > 0u && e < 255u) {
             int64_t sig = s ? -((int64_t)(0x800000u | m)) : (int64_t)(0x800000u | m);
             buckets[e] += sig;
+        } else if (e == 255u) {
+            has_nonfin = 1;
+            nonfin += (double)vals[i];
         }
     }
-    double acc = 0.0;
-    for (int e = 1; e < 255; ++e) {
-        if (buckets[e] != 0) acc += ldexp((double)buckets[e], e - 150);
-    }
-    return acc;
-}
-
-static inline double pow2_bucket_f64(int bi) {
-    int64_t bits = ((int64_t)(1023 + (bi + BUCKET_E_LO - 268))) << 52;
-    double d;
-    memcpy(&d, &bits, 8);
-    return d;
+    double acc = exact_buckets_to_fp(buckets, 320, -150, 53, 0);
+    return has_nonfin ? (acc + nonfin) : acc;
 }
 
 static void bf16_split_act(uint16_t *x_u16, int8_t *x_sign, int8_t *x_mant,
@@ -270,8 +337,11 @@ static void lm_head_bucket_exact_row(float *out_logit, uint64_t *out_m61,
                                      const uint8_t *x_exp,
                                      int cols, int reverse_order) {
     int64_t buck[BUCKET_N];
+    int64_t exc_buck[600];
     memset(buck, 0, sizeof(buck));
-    double exc = 0.0;
+    int has_exc = 0;
+    int has_nonfin = 0;
+    double nonfin = 0.0;
 
     for (int idx = 0; idx < cols; ++idx) {
         int c = reverse_order ? (cols - 1 - idx) : idx;
@@ -289,24 +359,56 @@ static void lm_head_bucket_exact_row(float *out_logit, uint64_t *out_m61,
                 int prod = 16384 * (ws * xs) + 128 * (ws * xm + xs * wm) + (wm * xm);
                 buck[esum - BUCKET_E_LO] += (int64_t)prod;
             } else {
-                exc += (double)bf16_to_f32(wu) * (double)bf16_to_f32(xu);
+                if (!has_exc) { memset(exc_buck, 0, sizeof(exc_buck)); has_exc = 1; }
+                int mw = (wu >> 15) ? -(128 + (int)(wu & 0x7Fu)) : (128 + (int)(wu & 0x7Fu));
+                int mx = (xu >> 15) ? -(128 + (int)(xu & 0x7Fu)) : (128 + (int)(xu & 0x7Fu));
+                exc_buck[esum] += (int64_t)mw * (int64_t)mx;
             }
+        } else if (ew == 255u || ex == 255u) {
+            has_nonfin = 1;
+            nonfin += (double)bf16_to_f32(wu) * (double)bf16_to_f32(xu);
         } else if ((wu & 0x7FFFu) != 0u && (xu & 0x7FFFu) != 0u) {
-            exc += (double)bf16_to_f32(wu) * (double)bf16_to_f32(xu);
+            /* Exact finite subnormal/normal product: val = m * 2^(e_eff - 134) */
+            if (!has_exc) { memset(exc_buck, 0, sizeof(exc_buck)); has_exc = 1; }
+            int ew_eff = (ew == 0u) ? 1 : (int)ew;
+            int ex_eff = (ex == 0u) ? 1 : (int)ex;
+            int mag_w = (ew == 0u ? 0 : 128) + (int)(wu & 0x7Fu);
+            int mag_x = (ex == 0u ? 0 : 128) + (int)(xu & 0x7Fu);
+            int mw = (wu >> 15) ? -mag_w : mag_w;
+            int mx = (xu >> 15) ? -mag_x : mag_x;
+            exc_buck[ew_eff + ex_eff] += (int64_t)mw * (int64_t)mx;
         }
     }
 
-    double acc = 0.0;
     uint64_t hm = 0ULL;
-    for (int bi = 0; bi < BUCKET_N; ++bi) {
-        if (buck[bi] != 0) {
-            acc += (double)buck[bi] * pow2_bucket_f64(bi);
-            if (out_m61) {
+    if (out_m61) {
+        for (int bi = 0; bi < BUCKET_N; ++bi) {
+            if (buck[bi] != 0) {
                 hm = addmod61(hm, mulmod61(mod61_from_i64(buck[bi]), pow2mod61(bi + BUCKET_E_LO)));
             }
         }
+        if (has_exc) {
+            for (int es = 2; es <= 508; ++es) {
+                if (exc_buck[es] != 0) {
+                    hm = addmod61(hm, mulmod61(mod61_from_i64(exc_buck[es]), pow2mod61(es)));
+                }
+            }
+        }
     }
-    acc += exc;
+
+    double acc;
+    if (has_exc) {
+        for (int bi = 0; bi < BUCKET_N; ++bi) {
+            exc_buck[BUCKET_E_LO + bi] += buck[bi];
+        }
+        acc = exact_buckets_to_fp(exc_buck, 600, -268, 24, 1);
+    } else {
+        int64_t all[BUCKET_N + 64];
+        memset(all, 0, sizeof(all));
+        memcpy(all, buck, sizeof(buck));
+        acc = exact_buckets_to_fp(all, BUCKET_N + 64, BUCKET_E_LO - 268, 24, 1);
+    }
+    if (has_nonfin) acc += nonfin;
     *out_logit = (float)acc;
     if (out_m61) *out_m61 = hm;
 }
@@ -385,13 +487,14 @@ static void run_exact_bucket_certs(const uint16_t *emb, int vocab, int d_model,
             uint16_t wu = wrow[c], xuc = xu[c];
             int ew = (int)((wu >> 7) & 0xFFu);
             int ex = (int)((xuc >> 7) & 0xFFu);
-            if (ew > 0 && ew < 255 && ex > 0 && ex < 255) {
-                int esum = ew + ex;
-                if (esum >= BUCKET_E_LO && esum <= BUCKET_E_HI) {
-                    int mw = (wu >> 15) ? -(128 + (int)(wu & 0x7Fu)) : (128 + (int)(wu & 0x7Fu));
-                    int mx = (xuc >> 15) ? -(128 + (int)(xuc & 0x7Fu)) : (128 + (int)(xuc & 0x7Fu));
-                    row_m61 = addmod61(row_m61, mulmod61(mod61_from_i64((int64_t)mw * (int64_t)mx), pow2mod61(esum)));
-                }
+            if (ew < 255 && ex < 255 && (wu & 0x7FFFu) != 0u && (xuc & 0x7FFFu) != 0u) {
+                int ew_eff = (ew == 0) ? 1 : ew;
+                int ex_eff = (ex == 0) ? 1 : ex;
+                int mag_w = (ew == 0 ? 0 : 128) + (int)(wu & 0x7Fu);
+                int mag_x = (ex == 0 ? 0 : 128) + (int)(xuc & 0x7Fu);
+                int mw = (wu >> 15) ? -mag_w : mag_w;
+                int mx = (xuc >> 15) ? -mag_x : mag_x;
+                row_m61 = addmod61(row_m61, mulmod61(mod61_from_i64((int64_t)mw * (int64_t)mx), pow2mod61(ew_eff + ex_eff)));
             }
         }
         rhs = addmod61(rhs, mulmod61(pr, row_m61));

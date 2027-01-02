@@ -28,9 +28,17 @@ def _canonical_digest(payload: dict[str, Any]) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _lean4_hashes() -> dict[str, str]:
+def _lean4_dir() -> Path | None:
     lean_dir = REPO_ROOT / "results" / "lean4"
-    if not lean_dir.is_dir():
+    if lean_dir.is_dir():
+        return lean_dir
+    bundled = Path(__file__).resolve().parent / "_lean4"
+    return bundled if bundled.is_dir() else None
+
+
+def _lean4_hashes() -> dict[str, str]:
+    lean_dir = _lean4_dir()
+    if lean_dir is None:
         return {}
     return {p.name: _sha256_file(p) for p in sorted(lean_dir.glob("*.lean"))}
 
@@ -110,9 +118,9 @@ def verify_proof_receipt(
         checks["f61_honest"] = int(eb.get("f61_honest", 0)) == 1
         checks["f61_tamper_rej"] = int(eb.get("f61_tamper_rej", 0)) == 1
 
-    # Independently re-hash the repo's Lean 4 certificates (fail-closed).
-    lean_dir = REPO_ROOT / "results" / "lean4"
-    if lean_dir.is_dir():
+    # Independently re-hash the repo's (or wheel-bundled) Lean 4 certificates (fail-closed).
+    lean_dir = _lean4_dir()
+    if lean_dir is not None:
         checks["lean4_hashes_match"] = (_lean4_hashes() == cert.get("lean4_certs", {}))
     else:
         checks["lean4_hashes_match"] = (cert.get("lean4_certs", {}) == {})

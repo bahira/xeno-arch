@@ -538,20 +538,47 @@ def load_hf_tokenizer(model_dir_or_id: str) -> Any:
 
 # ---------- Portable C11 CPU Engine wrapper ----------
 
+def _default_cpu_engine_path() -> Path:
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+        root = Path(base) if base else (Path.home() / "AppData" / "Local")
+        return root / "xeno-arch" / "bin" / "xeno_infer_cpu.exe"
+    xdg = os.environ.get("XDG_CACHE_HOME")
+    root = Path(xdg) if xdg else (Path.home() / ".cache")
+    return root / "xeno-arch" / "bin" / "xeno_infer_cpu"
+
+
 def ensure_cpu_engine(bin_path: Path | str | None = None) -> Path:
     """Ensure portable C11 xeno_infer_cpu binary exists and is newer than source."""
+    import tempfile
+
     env_bin = os.environ.get("XENO_CPU_BIN")
-    target = Path(bin_path) if bin_path else (Path(env_bin) if env_bin else Path("/tmp/xeno_infer_cpu"))
-    if target.exists() and target.stat().st_mtime >= CPU_ENGINE_SRC.stat().st_mtime:
+    use_default = (bin_path is None and not env_bin)
+    target = Path(bin_path) if bin_path else (Path(env_bin) if env_bin else _default_cpu_engine_path())
+    if target.exists() and target.stat().st_size > 0 and target.stat().st_mtime >= CPU_ENGINE_SRC.stat().st_mtime:
         return target
     cc = shutil.which("gcc") or shutil.which("cc") or shutil.which("clang")
     if not cc:
         raise RuntimeError("No C compiler (gcc/cc/clang) found to build native/xeno_infer_cpu.c")
     target.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [cc, "-O3", "-std=c11", "-Wall", "-Wextra", "-Werror", str(CPU_ENGINE_SRC), "-lm", "-o", str(target)]
-    res = subprocess.run(cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"Failed compiling xeno_infer_cpu.c:\n{res.stderr}")
+    if use_default and os.name != "nt":
+        os.chmod(target.parent, 0o700)
+    suffix = ".exe" if os.name == "nt" else ".tmp"
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=suffix, dir=target.parent)
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+    try:
+        cmd = [cc, "-O3", "-std=c11", "-Wall", "-Wextra", "-Werror", str(CPU_ENGINE_SRC), "-lm", "-o", str(tmp_path)]
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode != 0:
+            raise RuntimeError(f"Failed compiling xeno_infer_cpu.c:\n{res.stderr}")
+        if os.name != "nt":
+            os.chmod(tmp_path, 0o755)
+        os.replace(tmp_path, target)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
     return target
 
 

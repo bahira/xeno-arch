@@ -19,7 +19,7 @@ from .xeno_format import (
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="xeno", description="xeno-arch verifiable .xeno v1/v2 runtime CLI")
+    ap = argparse.ArgumentParser(description="xeno-arch verifiable .xeno v1/v2 runtime CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("selftest", help="Compile & run portable C11 engine self-test")
